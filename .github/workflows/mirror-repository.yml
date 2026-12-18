@@ -1,0 +1,200 @@
+name: Mirror repository
+
+# This workflow lives on the destination default branch alongside the mirrored project.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bourbon-mirror-main
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    env:
+      SOURCE_REPOSITORY: Sunnymoon724/project-bourbon
+      GIT_TERMINAL_PROMPT: '0'
+      GCM_INTERACTIVE: Never
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Read source and destination main revisions
+        id: refs
+        working-directory: ${{ runner.temp }}
+        shell: node {0}
+        env:
+          SOURCE_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+          DESTINATION_TOKEN: ${{ github.token }}
+        run: |
+          const {execFileSync} = require('node:child_process');
+          const {appendFileSync} = require('node:fs');
+          const {SOURCE_TOKEN, DESTINATION_TOKEN, SOURCE_REPOSITORY, GITHUB_REPOSITORY, GITHUB_OUTPUT} = process.env;
+          if (!SOURCE_TOKEN) throw new Error('Set SOURCE_REPO_TOKEN with Contents read access to the source repository.');
+          function head(repository, token) {
+            const auth = Buffer.from('x-access-token:' + token).toString('base64');
+            const env = {...process.env, GIT_CONFIG_COUNT: '1',
+              GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+              GIT_CONFIG_VALUE_0: 'Authorization: Basic ' + auth};
+            const url = 'https://github.com/' + repository + '.git';
+            const result = execFileSync('git', ['ls-remote', '--heads', url, 'refs/heads/main'],
+              {env, encoding: 'utf8'}).trim();
+            return result.split(/\s/)[0];
+          }
+          const source = head(SOURCE_REPOSITORY, SOURCE_TOKEN);
+          if (!source) throw new Error('Source main does not exist.');
+          const current = head(GITHUB_REPOSITORY, DESTINATION_TOKEN);
+          appendFileSync(GITHUB_OUTPUT, 'source=' + source + '\ncurrent=' + current + '\n');
+
+      # The cache holds only a success marker. Manual runs always recheck the full history.
+      - name: Check last successful sync
+        id: checkpoint
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/bourbon-mirror.ok
+          key: bourbon-main-v1-${{ steps.refs.outputs.source }}-${{ steps.refs.outputs.current }}
+          lookup-only: true
+
+      - name: Checkout source main with full history
+        id: source
+        if: steps.checkpoint.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          token: ${{ secrets.SOURCE_REPO_TOKEN }}
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Filter source history using its mirror list
+        id: history
+        if: steps.source.outcome == 'success'
+        uses: Sunnymoon724/kozae-forge/actions/filter-repository-history@3adb07e9ac1e3cf7c2fba3bf4de8969d7edee8c7
+        with:
+          mirror-file: .github/mirror.list
+
+      - name: Append filtered commits while preserving the destination workflow
+        id: target
+        if: steps.history.outputs.has-history == 'true'
+        shell: node {0}
+        working-directory: ${{ steps.history.outputs.directory }}
+        env:
+          CURRENT: ${{ steps.refs.outputs.current }}
+          DESTINATION_TOKEN: ${{ github.token }}
+        run: |
+          const {execFileSync} = require('node:child_process');
+          const fs = require('node:fs');
+          const {CURRENT, DESTINATION_TOKEN, GITHUB_REPOSITORY, GITHUB_OUTPUT} = process.env;
+          const git = (...args) => execFileSync('git', args, {encoding: 'utf8'}).trim();
+          const workflow = '.github/workflows/mirror-repository.yml';
+          const project = ['--', '.', ':(top,exclude,literal)' + workflow];
+          const url = 'https://github.com/' + GITHUB_REPOSITORY + '.git';
+          git('remote', 'add', 'origin', url);
+          git('config', 'remote.origin.lfspushurl', url + '/info/lfs');
+          const auth = Buffer.from('x-access-token:' + DESTINATION_TOKEN).toString('base64');
+          execFileSync('git', ['fetch', '--no-tags', 'origin', 'refs/heads/main:refs/heads/destination'],
+            {env: {...process.env, GIT_CONFIG_COUNT: '1',
+              GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+              GIT_CONFIG_VALUE_0: 'Authorization: Basic ' + auth}});
+          if (git('rev-parse', 'refs/heads/destination') !== CURRENT)
+            throw new Error('Destination main changed during sync. Retry the workflow.');
+          git('cat-file', '-e', CURRENT + ':' + workflow);
+
+          // Reuse blobs by ID. Stream only commit metadata and file changes through disk.
+          function replay(from, to, options, imports, paths = []) {
+            const file = 'replay.fi';
+            const ref = 'refs/heads/' + from;
+            const fd = fs.openSync(file, 'wx+');
+            try {
+              execFileSync('git', ['fast-export', '--no-data', '--no-renames', '--reencode=no',
+                '--use-done-feature', '--refspec=' + ref + ':refs/heads/' + to,
+                ...options, ref, ...paths], {stdio: ['ignore', fd, 'inherit']});
+            } finally { fs.closeSync(fd); }
+            const input = fs.openSync(file, 'r');
+            try {
+              execFileSync('git', ['fast-import', '--quiet', ...imports], {stdio: [input, 'ignore', 'inherit']});
+            } finally { fs.closeSync(input); fs.unlinkSync(file); }
+          }
+
+          // Strip B's own workflow in a temporary ref. Each mark pairs a B commit with
+          // the corresponding filtered source commit, including parents of merges.
+          replay('destination', 'project', ['--simplify-merges', '--export-marks=destination.marks'],
+            ['--export-marks=project.marks'], project);
+          const base = git('rev-parse', 'refs/heads/project');
+          const source = git('rev-parse', 'refs/heads/main');
+          try { git('merge-base', '--is-ancestor', base, source); }
+          catch { throw new Error('Destination project history has diverged. No data was pushed.'); }
+          let next = CURRENT;
+          if (base !== source) {
+            // Workflow-only commits vanish during filtering. Attach new changes to B's actual tip.
+            const marks = fs.readFileSync('project.marks', 'utf8').trim().split(/\r?\n/);
+            const tip = marks.find(line => line.endsWith(' ' + base))?.split(' ')[0];
+            if (!tip) throw new Error('Missing project tip in Git marks.');
+            const original = fs.readFileSync('destination.marks', 'utf8').trim().split(/\r?\n/);
+            const mapped = original.map(line => line.startsWith(tip + ' ') ? tip + ' ' + CURRENT : line);
+            fs.writeFileSync('destination.marks', mapped.join('\n') + '\n');
+            replay('main', 'synced', ['--import-marks=project.marks'], ['--import-marks=destination.marks']);
+            next = git('rev-parse', 'refs/heads/synced');
+            git('merge-base', '--is-ancestor', CURRENT, next);
+            git('diff', '--quiet', CURRENT, next, '--', workflow);
+            git('diff', '--quiet', source, next, ...project);
+            git('update-ref', 'refs/heads/main', next, source);
+          }
+          fs.appendFileSync(GITHUB_OUTPUT, 'next=' + next + '\nchanged=' + (CURRENT !== next) + '\n');
+
+      - name: Fetch only LFS objects from filtered history
+        if: steps.target.outputs.changed == 'true'
+        shell: node {0}
+        working-directory: ${{ steps.history.outputs.directory }}
+        env:
+          TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+        run: |
+          const {execFileSync} = require('node:child_process');
+          const url = 'https://github.com/' + process.env.SOURCE_REPOSITORY + '.git';
+          const auth = Buffer.from('x-access-token:' + process.env.TOKEN).toString('base64');
+          const env = {...process.env, GIT_CONFIG_COUNT: '2',
+            GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+            GIT_CONFIG_VALUE_0: 'Authorization: Basic ' + auth,
+            GIT_CONFIG_KEY_1: 'lfs.url', GIT_CONFIG_VALUE_1: url + '/info/lfs'};
+          execFileSync('git', ['remote', 'add', 'source', url]);
+          execFileSync('git', ['lfs', 'fetch', '--all', 'source', 'refs/heads/main'], {env, stdio: 'inherit'});
+
+      - name: Upload filtered LFS history
+        if: steps.target.outputs.changed == 'true'
+        uses: Sunnymoon724/kozae-forge/actions/upload-git-lfs-objects@3adb07e9ac1e3cf7c2fba3bf4de8969d7edee8c7
+        with:
+          token: ${{ github.token }}
+          repository-directory: ${{ steps.history.outputs.directory }}
+          remote-name: origin
+          branch: main
+          all: 'true'
+
+      - name: Push main without force
+        if: steps.target.outputs.changed == 'true'
+        uses: Sunnymoon724/kozae-forge/actions/push-changes@3adb07e9ac1e3cf7c2fba3bf4de8969d7edee8c7
+        with:
+          token: ${{ github.token }}
+          destination-directory: ${{ steps.history.outputs.directory }}
+          branch: main
+
+      - name: Record completed sync
+        if: steps.history.outcome == 'success'
+        shell: node {0}
+        run: |
+          require('node:fs').writeFileSync(require('node:path').join(process.env.RUNNER_TEMP, 'bourbon-mirror.ok'), 'ok');
+
+      - name: Save successful revision pair
+        if: steps.history.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/bourbon-mirror.ok
+          key: bourbon-main-v1-${{ steps.source.outputs.commit }}-${{ steps.target.outputs.next || steps.refs.outputs.current }}
