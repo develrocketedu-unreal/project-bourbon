@@ -6,6 +6,7 @@ public class Bourbon : ModuleRules
 {
 	public Bourbon(ReadOnlyTargetRules Target) : base(Target)
 	{
+		PublicDependencyModuleNames.Add("KZProto");
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });

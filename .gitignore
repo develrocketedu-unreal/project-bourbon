@@ -31,7 +31,6 @@ Desktop.ini
 *.tmp
 
 *.env
-Documents/Tables/Generated
 *.slnx
 
 # Local Unreal validation assets
