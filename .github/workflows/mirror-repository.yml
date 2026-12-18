@@ -190,7 +190,14 @@ jobs:
         if: steps.history.outcome == 'success'
         shell: node {0}
         run: |
-          require('node:fs').writeFileSync(require('node:path').join(process.env.RUNNER_TEMP, 'bourbon-mirror.ok'), 'ok');
+          const fs = require('node:fs');
+          const path = require('node:path');
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'bourbon-mirror.ok'), 'ok');
+          // Git for Windows tar invokes gzip by name, even when tar itself is found by absolute path.
+          if (process.platform === 'win32') {
+            const bin = path.join(process.env.ProgramFiles, 'Git', 'usr', 'bin');
+            if (fs.existsSync(path.join(bin, 'gzip.exe'))) fs.appendFileSync(process.env.GITHUB_PATH, bin + '\n');
+          }
 
       - name: Save successful revision pair
         if: steps.history.outcome == 'success'
