@@ -4,16 +4,13 @@ DerivedDataCache/
 Intermediate/
 Saved/
 
-# Unreal assets synchronized through OneDrive
-/Grape/Content/
-
 # Generated files inside plugins
 Plugins/**/Binaries/
 Plugins/**/Intermediate/
 
 # IDE and local user files
 .vs/
-/Grape/.vsconfig
+/Bourbon/.vsconfig
 .idea/
 .vscode/
 *.sln
@@ -35,8 +32,10 @@ Desktop.ini
 
 *.env
 Documents/Tables/Generated
-*/Grape.code-workspace
 *.slnx
+
+# Local Unreal validation assets
+/Bourbon/Content/LocalTests/
 
 # Chronicle dependencies and Docusaurus output
 /Chronicle/node_modules/
