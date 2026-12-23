@@ -11,5 +11,6 @@ public class BourbonEditorTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
 		ExtraModuleNames.Add("Bourbon");
+		ExtraModuleNames.Add("BourbonEditor");
 	}
 }

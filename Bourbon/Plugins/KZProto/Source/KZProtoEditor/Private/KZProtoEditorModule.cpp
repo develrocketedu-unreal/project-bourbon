@@ -185,17 +185,17 @@ void FKZProtoEditorModule::StartupModule()
 void FKZProtoEditorModule::RegisterMenus()
 {
 	FToolMenuOwnerScoped Owner(this);
-	UToolMenu* MenuBar = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu");
-	UToolMenu* ProtoMenu = MenuBar->AddSubMenu(this, NAME_None, "KZProto", FText::FromString(TEXT("KZProto")));
+	UToolMenu* BourbonMenu = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Bourbon");
+	UToolMenu* ProtoMenu = BourbonMenu->AddSubMenu(this, NAME_None, "Proto", FText::FromString(TEXT("Proto")));
 	FToolMenuSection& Section = ProtoMenu->FindOrAddSection(NAME_None);
 
-	Section.AddMenuEntry("OpenProtoSettings", FText::FromString(TEXT("Open Proto Settings")), FText::FromString(TEXT("Choose the Excel folder, branch, and workbooks to import.")), FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([]()
+	Section.AddMenuEntry("OpenProtoSettings", FText::FromString(TEXT("Settings")), FText::FromString(TEXT("Choose the Excel folder, branch, and workbooks to import.")), FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([]()
 	{
 		FGlobalTabmanager::Get()->TryInvokeTab(KZProtoTabName);
 	})));
 
-	Section.AddMenuEntry("ValidateProto", FText::FromString(TEXT("Validate Proto")), FText::FromString(TEXT("Validate the selected Excel workbooks.")), FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&ExecuteProto, KZ::EAction::Validate)));
-	Section.AddMenuEntry("ImportProto", FText::FromString(TEXT("Import Proto")), FText::FromString(TEXT("Generate C++ code and update the table assets in /Game/Proto.")), FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&ExecuteProto, KZ::EAction::Import)));
+	Section.AddMenuEntry("ValidateProto", FText::FromString(TEXT("Validate")), FText::FromString(TEXT("Validate the selected Excel workbooks.")), FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&ExecuteProto, KZ::EAction::Validate)));
+	Section.AddMenuEntry("ImportProto", FText::FromString(TEXT("Import")), FText::FromString(TEXT("Generate C++ code and update the table assets in /Game/Proto.")), FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&ExecuteProto, KZ::EAction::Import)));
 }
 
 void FKZProtoEditorModule::ShutdownModule()
