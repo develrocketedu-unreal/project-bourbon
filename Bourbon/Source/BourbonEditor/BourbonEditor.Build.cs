@@ -6,6 +6,6 @@ public class BourbonEditor : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "ToolMenus" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "ToolMenus", "Slate", "SlateCore" });
 	}
 }
