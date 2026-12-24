@@ -1,0 +1,22 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "BBProto",
+	"Description": "Runtime and editor modules for Excel-based game data.",
+	"Category": "KoZae",
+	"CreatedBy": "KoZae",
+	"CanContainContent": false,
+	"Modules": [
+		{
+			"Name": "BBProto",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "BBProtoEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	]
+}

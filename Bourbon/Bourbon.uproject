@@ -20,6 +20,14 @@
 	],
 	"Plugins": [
 		{
+			"Name": "BBTweak",
+			"Enabled": true
+		},
+		{
+			"Name": "BBProto",
+			"Enabled": true
+		},
+		{
 			"Name": "ModelingToolsEditorMode",
 			"Enabled": true,
 			"TargetAllowList": [
@@ -36,6 +44,10 @@
 			"TargetAllowList": [
 				"Editor"
 			]
+		},
+		{
+			"Name": "MVVMToolset",
+			"Enabled": true
 		}
 	]
 }

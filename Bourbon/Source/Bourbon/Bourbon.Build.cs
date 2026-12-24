@@ -6,19 +6,18 @@ public class Bourbon : ModuleRules
 {
 	public Bourbon(ReadOnlyTargetRules Target) : base(Target)
 	{
-		PublicDependencyModuleNames.Add("KZProto");
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
+		// reflect-cpp's YAML reader catches conversion errors in its templates.
+		bEnableExceptions = true;
 
-		PrivateDependencyModuleNames.AddRange(new string[] {  });
+		PublicDependencyModuleNames.AddRange([
+			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Niagara", "UMG",
+			"ModelViewViewModel",
+			"BBProto", "BBTweak",
+		]);
 
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-		
-		// Uncomment if you are using online features
-		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
-
-		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
+		PrivateDependencyModuleNames.AddRange([
+			"MoviePlayer", "Slate", "SlateCore", "NavigationSystem",
+		]);
 	}
 }

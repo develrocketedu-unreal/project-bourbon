@@ -9,7 +9,8 @@ Plugins/**/Binaries/
 Plugins/**/Intermediate/
 
 # IDE and local user files
-/Config/Custom/
+/Tweaks/Custom/
+
 .vs/
 /Bourbon/.vsconfig
 .idea/
