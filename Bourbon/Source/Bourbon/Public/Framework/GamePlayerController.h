@@ -14,15 +14,17 @@ class BOURBON_API AGamePlayerController : public APlayerController
 	GENERATED_BODY()
 
 protected:
-	virtual void SetupInputComponent() override;
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	virtual void SetupInputComponent() override;
 
 private:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Input")
-	TObjectPtr<UInputMappingContext> CharacterMappingContext;
+	TObjectPtr<UInputMappingContext> MappingContext;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Input")
 	TObjectPtr<UInputAction> MoveAction;
 
-	void Move(const FInputActionValue& InputValue);
+	void OnMove(const FInputActionValue& InputValue);
 };

@@ -8,4 +8,10 @@ UCLASS(Abstract)
 class BOURBON_API AHeroCharacter : public ABaseCharacter
 {
 	GENERATED_BODY()
+
+public:
+	void HandleMoveInput(const FVector& MoveDirection);
+
+private:
+	bool CanMove() const;
 };

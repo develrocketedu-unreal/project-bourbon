@@ -6,38 +6,52 @@
 #include "Character/Hero/HeroCharacter.h"
 #include "Camera/PlayerCameraManager.h"
 #include "InputAction.h"
-#include "InputMappingContext.h"
 
-void AGamePlayerController::SetupInputComponent()
+void AGamePlayerController::BeginPlay()
 {
-	Super::SetupInputComponent();
+	Super::BeginPlay();
 
-	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
-	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
 
-	if (!Input || !Subsystem || !CharacterMappingContext || !MoveAction)
+	if (InputSubsystem && MappingContext)
 	{
-		return;
+		InputSubsystem->AddMappingContext(MappingContext, 0);
 	}
-
-	Subsystem->AddMappingContext(CharacterMappingContext, 0);
-	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::Move);
 }
 
 void AGamePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
 
-	if (Subsystem && CharacterMappingContext && MoveAction)
+	if (InputSubsystem && MappingContext)
 	{
-		Subsystem->RemoveMappingContext(CharacterMappingContext);
+		InputSubsystem->RemoveMappingContext(MappingContext);
 	}
 
 	Super::EndPlay(EndPlayReason);
 }
 
+void AGamePlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent);
+
+	if (!EnhancedInput)
+	{
+		return;
+	}
+
+	if (MoveAction)
+	{
+		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AGamePlayerController::OnMove);
+		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Completed, this, &AGamePlayerController::OnMove);
+		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Canceled, this, &AGamePlayerController::OnMove);
+	}
+}
+
 // ReSharper disable once CppMemberFunctionMayBeConst
-void AGamePlayerController::Move(const FInputActionValue& InputValue)
+void AGamePlayerController::OnMove(const FInputActionValue& InputValue)
 {
 	AHeroCharacter* ControlledCharacter = GetPawn<AHeroCharacter>();
 
@@ -50,5 +64,5 @@ void AGamePlayerController::Move(const FInputActionValue& InputValue)
 	const FRotator CameraYaw(0.0f, PlayerCameraManager->GetCameraRotation().Yaw, 0.0f);
 	const FVector Direction = CameraYaw.RotateVector(FVector(Axis.Y, Axis.X, 0.0f));
 
-	ControlledCharacter->AddMovementInput(Direction.GetClampedToMaxSize(1.0));
+	ControlledCharacter->HandleMoveInput(Direction.GetClampedToMaxSize(1.0));
 }

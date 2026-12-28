@@ -46,6 +46,10 @@
 			]
 		},
 		{
+			"Name": "ModelViewViewModel",
+			"Enabled": true
+		},
+		{
 			"Name": "MVVMToolset",
 			"Enabled": true
 		}
