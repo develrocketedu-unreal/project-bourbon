@@ -9,7 +9,7 @@ ATitleLevelFlow::ATitleLevelFlow()
 	PrimaryActorTick.bStartWithTickEnabled = false;
 }
 
-void ATitleLevelFlow::InitializeLevel(FOnLevelInitialized OnCompleted)
+void ATitleLevelFlow::InitializeLevel(const FOnLevelInitialized OnCompleted)
 {
 	/*--임시 코드--*/
 	const bool bSuccess = HandleMoveToNextLevel(true);

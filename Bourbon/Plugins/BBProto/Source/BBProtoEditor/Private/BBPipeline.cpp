@@ -60,7 +60,7 @@ namespace BB
 		return ec == std::errc() && ptr == End && FMath::IsFinite(OutValue) && (!bSingle || FMath::Abs(OutValue) <= MAX_flt);
 	}
 
-	bool SplitArray(const FString& Text, TArray<FString>& Items)
+	bool SplitArray(const FString& Text, TArray<FString>& ItemArray)
 	{
 		FString Body = Text.TrimStartAndEnd();
 
@@ -71,9 +71,9 @@ namespace BB
 
 		if (!Body.IsEmpty())
 		{
-			Body.ParseIntoArray(Items, TEXT(","), false);
+			Body.ParseIntoArray(ItemArray, TEXT(","), false);
 
-			for (FString& Item : Items)
+			for (FString& Item : ItemArray)
 			{
 				Item.TrimStartAndEndInline();
 
@@ -138,11 +138,11 @@ namespace BB
 		return Location;
 	}
 
-	static bool ReadEnums(const FString& File, const TArray<FSheet>& Sheets, FBatch& Batch, FString& ErrorMessage)
+	static bool ReadEnums(const FString& File, const TArray<FSheet>& SheetArray, FBatch& Batch, FString& ErrorMessage)
 	{
 		FString Body;
 
-		for (const FSheet& Sheet : Sheets)
+		for (const FSheet& Sheet : SheetArray)
 		{
 			FString Name = Sheet.Name;
 			Name.RemoveFromStart(TEXT("+"));
@@ -216,7 +216,7 @@ namespace BB
 		return true;
 	}
 
-	static bool ParseSchema(const FString& File, FSchema& Schema, const TMap<FString, bool>& Branches, bool bMain, FBatch& Batch, FString& ErrorMessage)
+	static bool ParseSchema(const FString& File, FSchema& Schema, const TMap<FString, bool>& BranchMap, bool bMain, FBatch& Batch, FString& ErrorMessage)
 	{
 		const FSheet& Sheet = Schema.Sheet;
 
@@ -229,13 +229,13 @@ namespace BB
 
 		const int32 BranchColumn = Sheet.Column(1, TEXT("%Branch"));
 
-		if (bMain && !Branches.IsEmpty() && BranchColumn == INDEX_NONE)
+		if (bMain && !BranchMap.IsEmpty() && BranchColumn == INDEX_NONE)
 		{
 			ErrorMessage = FString::Printf(TEXT("%s / %s · Row 1 must contain a %%Branch column."), *File, *Sheet.Name);
 			return false;
 		}
 
-		static const TMap<FString, FString> Primitives = { {TEXT("int"), TEXT("int32")}, {TEXT("int32"), TEXT("int32")}, {TEXT("long"), TEXT("int64")}, {TEXT("int64"), TEXT("int64")},{TEXT("bool"), TEXT("bool")}, {TEXT("float"), TEXT("float")}, {TEXT("double"), TEXT("double")},{TEXT("string"), TEXT("FString")}, {TEXT("text"), TEXT("FText")}, {TEXT("name"), TEXT("FName")} };
+		static const TMap<FString, FString> PrimitiveMap = { {TEXT("int"), TEXT("int32")}, {TEXT("int32"), TEXT("int32")}, {TEXT("long"), TEXT("int64")}, {TEXT("int64"), TEXT("int64")},{TEXT("bool"), TEXT("bool")}, {TEXT("float"), TEXT("float")}, {TEXT("double"), TEXT("double")},{TEXT("string"), TEXT("FString")}, {TEXT("text"), TEXT("FText")}, {TEXT("name"), TEXT("FName")} };
 
 		TSet<FName> NameSet;
 
@@ -260,7 +260,7 @@ namespace BB
 			NameSet.Add(FName(*Name));
 			const bool bArray = Type.RemoveFromEnd(TEXT("[]"));
 
-			if (const FString* Primitive = Primitives.Find(Type.ToLower()))
+			if (const FString* Primitive = PrimitiveMap.Find(Type.ToLower()))
 			{
 				Type = *Primitive;
 			}
@@ -312,7 +312,7 @@ namespace BB
 
 			const FString Location = CellLocation(File, Sheet, Pair.Key, Schema.Key);
 
-			if (BranchColumn != INDEX_NONE && !Branches.IsEmpty())
+			if (BranchColumn != INDEX_NONE && !BranchMap.IsEmpty())
 			{
 				const FString Flag = Sheet.Cell(Pair.Key, BranchColumn).TrimStartAndEnd();
 
@@ -321,13 +321,13 @@ namespace BB
 					continue;
 				}
 
-				if (!Branches.Contains(Flag))
+				if (!BranchMap.Contains(Flag))
 				{
 					ErrorMessage = FString::Printf(TEXT("%s · Unknown branch '%s'."), *CellLocation(File, Sheet, Pair.Key, BranchColumn), *Flag);
 					return false;
 				}
 
-				if (!Branches[Flag])
+				if (!BranchMap[Flag])
 				{
 					continue;
 				}
@@ -559,7 +559,7 @@ namespace BB
 	{
 		for (const FColumn& Field : Schema.ColumnArray)
 		{
-			const auto* Values = Batch.EnumMap.Find(Field.Type);
+			const auto* ValueMap = Batch.EnumMap.Find(Field.Type);
 			const auto* Part = Book.PartArray.FindByPredicate([&Field](const FSchema& S) { return Field.Type == FString::Printf(TEXT("F%s"), *S.Name); });
 
 			for (const auto& Row : Schema.RowByKeyMap)
@@ -609,7 +609,7 @@ namespace BB
 					{
 						return Fail();
 					}
-					else if (Values && !Values->Contains(Item) && (!TryParseInteger(Item, Number) || Number < 0 || Number > 254 || !Values->FindKey(static_cast<uint8>(Number))))
+					else if (ValueMap && !ValueMap->Contains(Item) && (!TryParseInteger(Item, Number) || Number < 0 || Number > 254 || !ValueMap->FindKey(static_cast<uint8>(Number))))
 					{
 						return Fail();
 					}
@@ -772,11 +772,11 @@ namespace BB
 
 	static FString WithoutFieldComments(const FString& Header)
 	{
-		TArray<FString> Lines;
-		Header.ParseIntoArrayLines(Lines, false);
-		Lines.RemoveAll([](const FString& Line) { return Line.StartsWith(TEXT("\t/** ")) && Line.EndsWith(TEXT(" */")); });
+		TArray<FString> LineArray;
+		Header.ParseIntoArrayLines(LineArray, false);
+		LineArray.RemoveAll([](const FString& Line) { return Line.StartsWith(TEXT("\t/** ")) && Line.EndsWith(TEXT(" */")); });
 
-		return FString::Join(Lines, TEXT("\n"));
+		return FString::Join(LineArray, TEXT("\n"));
 	}
 
 	EResult Run(const FSettings& Settings, EAction Action, FString& Message)
