@@ -2,6 +2,7 @@
 #include "Framework/Docking/TabManager.h"
 #include "GameProfile/PlayerProfileEditor.h"
 #include "Modules/ModuleManager.h"
+#include "ResourceChangeTracker.h"
 #include "ToolMenus.h"
 #include "Widget/WidgetRegistryRefresher.h"
 #include "Widgets/Docking/SDockTab.h"
@@ -13,6 +14,8 @@ class FBourbonEditorModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
+		ResourceChangeTracker.Start();
+
 		if (!IsRunningCommandlet())
 		{
 			FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TEXT("BourbonPlayerProfile"), FOnSpawnTab::CreateRaw(this, &FBourbonEditorModule::SpawnPlayerProfileTab)).SetDisplayName(LOCTEXT("PlayerProfileTab", "Player Profile")).SetMenuType(ETabSpawnerMenuType::Hidden);
@@ -23,6 +26,8 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		ResourceChangeTracker.Stop();
+
 		if (!IsRunningCommandlet())
 		{
 			UToolMenus::UnRegisterStartupCallback(this);
@@ -32,6 +37,8 @@ public:
 	}
 
 private:
+	FResourceChangeTracker ResourceChangeTracker;
+
 	void RegisterMenus()
 	{
 		FToolMenuOwnerScoped Owner(this);
