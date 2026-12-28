@@ -14,7 +14,7 @@ public:
 	ATitleLevelFlow();
 
 protected:
-	virtual void InitializeLevel(FOnLevelInitialized OnCompleted) override;
+	virtual void InitializeLevel(const FOnLevelInitialized OnCompleted) override;
 
 private:
 	bool HandleMoveToNextLevel(const bool NeedToNewAccount);

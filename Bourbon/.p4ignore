@@ -1,0 +1,29 @@
+# Git owns the project files. Only Content is mapped in Perforce.
+/Bourbon.uproject
+/Config/
+/Plugins/
+/Source/
+
+# Unreal and IDE output at the project root.
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/.idea/
+/.vs/
+/.vscode/
+/*.sln
+/*.slnx
+
+# Local metadata, temporary files and backups anywhere under Content.
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+*.tmp
+*.log
+*.bak
+*.swp
+*~
+*.blend1
+*.blend2

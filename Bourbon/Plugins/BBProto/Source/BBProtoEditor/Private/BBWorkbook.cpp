@@ -13,15 +13,15 @@ namespace BB
 {
 	FString FSheet::Cell(const int32 Row, const int32 ColumnIndex) const
 	{
-		const auto* Cells = RowMap.Find(Row);
-		return Cells ? Cells->FindRef(ColumnIndex) : FString();
+		const auto* CellMap = RowMap.Find(Row);
+		return CellMap ? CellMap->FindRef(ColumnIndex) : FString();
 	}
 
 	int32 FSheet::Column(const int32 Row, const FString& Value) const
 	{
-		if (const auto* Cells = RowMap.Find(Row))
+		if (const auto* CellMap = RowMap.Find(Row))
 		{
-			for (const auto& Pair : *Cells)
+			for (const auto& Pair : *CellMap)
 			{
 				if (Pair.Value.TrimStartAndEnd().Equals(Value, ESearchCase::IgnoreCase))
 				{
@@ -72,7 +72,7 @@ namespace BB
 		return Text;
 	}
 
-	static bool ParseSheet(const pugi::xml_node Data, const TArray<FString>& Shared, FSheet& Sheet, FString& Error)
+	static bool ParseSheet(const pugi::xml_node Data, const TArray<FString>& SharedStringArray, FSheet& Sheet, FString& Error)
 	{
 		int32 Number = 0;
 
@@ -127,14 +127,14 @@ namespace BB
 				{
 					const int32 Index = Cell.child("v").text().as_int(-1);
 
-					if (!Shared.IsValidIndex(Index))
+					if (!SharedStringArray.IsValidIndex(Index))
 					{
 						Error = FString::Printf(TEXT("%s!%s: invalid shared string"), *Sheet.Name, *Ref);
 
 						return false;
 					}
 
-					Value = Shared[Index];
+					Value = SharedStringArray[Index];
 				}
 				else if (Type == TEXT("inlineStr"))
 				{
@@ -155,7 +155,7 @@ namespace BB
 		return true;
 	}
 
-	bool ReadWorkbook(const FString& Path, TArray<FSheet>& Sheets, FString& ErrorMessage)
+	bool ReadWorkbook(const FString& Path, TArray<FSheet>& SheetArray, FString& ErrorMessage)
 	{
 		ErrorMessage = FString::Printf(TEXT("Invalid or unreadable Excel workbook: %s"), *Path);
 
@@ -191,13 +191,13 @@ namespace BB
 			return false;
 		}
 
-		TArray<FString> Shared;
+		TArray<FString> SharedStringArray;
 
 		if (ReadXml(Archive, TEXT("xl/sharedStrings.xml"), Strings))
 		{
 			for (const auto Entry : Strings.child("sst").children("si"))
 			{
-				Shared.Add(RichText(Entry));
+				SharedStringArray.Add(RichText(Entry));
 			}
 		}
 
@@ -232,16 +232,16 @@ namespace BB
 				return false;
 			}
 
-			FSheet& Sheet = Sheets.AddDefaulted_GetRef();
+			FSheet& Sheet = SheetArray.AddDefaulted_GetRef();
 			Sheet.Name = UTF8_TO_TCHAR(SheetNode.attribute("name").value());
 
-			if (!ParseSheet(Doc.child("worksheet").child("sheetData"), Shared, Sheet, ErrorMessage))
+			if (!ParseSheet(Doc.child("worksheet").child("sheetData"), SharedStringArray, Sheet, ErrorMessage))
 			{
 				return false;
 			}
 		}
 
-		if (Sheets.IsEmpty())
+		if (SheetArray.IsEmpty())
 		{
 			return false;
 		}

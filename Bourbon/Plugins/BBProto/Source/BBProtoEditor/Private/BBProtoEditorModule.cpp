@@ -22,7 +22,7 @@ static const FName BBProtoTabName(TEXT("BBProtoEditor"));
 
 namespace
 {
-void AddProtoTablesToCook(TConstArrayView<const ITargetPlatform*>, TArray<FName>& PackagesToCook, TArray<FName>&)
+void AddProtoTablesToCook(TConstArrayView<const ITargetPlatform*>, TArray<FName>& CookPackageArray, TArray<FName>&)
 {
 	const FString ProtoPath = TEXT("/Game/Proto");
 	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
@@ -34,13 +34,13 @@ void AddProtoTablesToCook(TConstArrayView<const ITargetPlatform*>, TArray<FName>
 	Filter.bRecursivePaths = true;
 	Filter.bIncludeOnlyOnDiskAssets = true;
 
-	TArray<FAssetData> Tables;
-	Registry.GetAssets(Filter, Tables);
-	for (const FAssetData& Table : Tables)
+	TArray<FAssetData> TableArray;
+	Registry.GetAssets(Filter, TableArray);
+	for (const FAssetData& Table : TableArray)
 	{
-		PackagesToCook.AddUnique(Table.PackageName);
+		CookPackageArray.AddUnique(Table.PackageName);
 	}
-	UE_LOG(LogBBProtoEditor, Display, TEXT("Registered %d BBProto table(s) for cooking."), Tables.Num());
+	UE_LOG(LogBBProtoEditor, Display, TEXT("Registered %d BBProto table(s) for cooking."), TableArray.Num());
 }
 
 void ShowResult(const FString& Title, const FString& Message, bool bSuccess)
@@ -186,7 +186,8 @@ void FBBProtoEditorModule::RegisterMenus()
 {
 	FToolMenuOwnerScoped Owner(this);
 	UToolMenu* BourbonMenu = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Bourbon");
-	UToolMenu* ProtoMenu = BourbonMenu->AddSubMenu(this, NAME_None, "Proto", FText::FromString(TEXT("Proto")));
+	BourbonMenu->AddSection("BourbonProto", FText::FromString(TEXT("Proto")), FToolMenuInsert(NAME_None, EToolMenuInsertType::First));
+	UToolMenu* ProtoMenu = BourbonMenu->AddSubMenu(this, "BourbonProto", "Proto", FText::FromString(TEXT("Proto")));
 	FToolMenuSection& Section = ProtoMenu->FindOrAddSection(NAME_None);
 
 	Section.AddMenuEntry("OpenProtoSettings", FText::FromString(TEXT("Settings")), FText::FromString(TEXT("Choose the Excel folder, branch, and workbooks to import.")), FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([]()

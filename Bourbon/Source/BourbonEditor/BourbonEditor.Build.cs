@@ -6,6 +6,6 @@ public class BourbonEditor : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "ToolMenus", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Bourbon", "ToolMenus", "Slate", "SlateCore", "UMG", "UnrealEd", "AssetTools", "AssetRegistry" });
 	}
 }

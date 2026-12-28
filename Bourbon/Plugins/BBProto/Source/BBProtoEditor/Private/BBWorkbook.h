@@ -13,5 +13,5 @@ namespace BB
 		int32 Column(const int32 Row, const FString& Value) const;
 	};
 
-	bool ReadWorkbook(const FString& Path, TArray<FSheet>& Sheets, FString& ErrorMessage);
+	bool ReadWorkbook(const FString& Path, TArray<FSheet>& SheetArray, FString& ErrorMessage);
 }
