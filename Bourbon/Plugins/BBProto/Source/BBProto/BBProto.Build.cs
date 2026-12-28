@@ -6,7 +6,8 @@ public class BBProto : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
+		PublicDependencyModuleNames.AddRange(["Core", "CoreUObject", "Engine"]);
+
 		PrivateDependencyModuleNames.Add("AssetRegistry");
 	}
 }

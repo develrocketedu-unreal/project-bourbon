@@ -186,7 +186,8 @@ void FBBProtoEditorModule::RegisterMenus()
 {
 	FToolMenuOwnerScoped Owner(this);
 	UToolMenu* BourbonMenu = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Bourbon");
-	UToolMenu* ProtoMenu = BourbonMenu->AddSubMenu(this, NAME_None, "Proto", FText::FromString(TEXT("Proto")));
+	BourbonMenu->AddSection("BourbonProto", FText::FromString(TEXT("Proto")), FToolMenuInsert(NAME_None, EToolMenuInsertType::First));
+	UToolMenu* ProtoMenu = BourbonMenu->AddSubMenu(this, "BourbonProto", "Proto", FText::FromString(TEXT("Proto")));
 	FToolMenuSection& Section = ProtoMenu->FindOrAddSection(NAME_None);
 
 	Section.AddMenuEntry("OpenProtoSettings", FText::FromString(TEXT("Settings")), FText::FromString(TEXT("Choose the Excel folder, branch, and workbooks to import.")), FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([]()
