@@ -73,18 +73,18 @@ void SBBProtoPanel::Preview()
 
 	Draft.Folder = Path;
 
-	const TArray<FString> Paths = Draft.Discover();
+	const TArray<FString> PathArray = Draft.Discover();
 
 	if (bChanged)
 	{
-		Draft.FileArray = Paths;
+		Draft.FileArray = PathArray;
 	}
 
-	Draft.FileArray.RemoveAll([&Paths](const FString& File) { return !Paths.Contains(File); });
+	Draft.FileArray.RemoveAll([&PathArray](const FString& File) { return !PathArray.Contains(File); });
 	Files->ClearChildren();
 	Status->SetText(FText::FromString(TEXT("Validation and import use your saved settings.")));
 
-	for (const FString& File : Paths)
+	for (const FString& File : PathArray)
 	{
 		FString Label = File;
 		FPaths::MakePathRelativeTo(Label, *(Path / TEXT("")));
@@ -116,7 +116,7 @@ void SBBProtoPanel::Preview()
 		];
 	}
 
-	if (Paths.IsEmpty())
+	if (PathArray.IsEmpty())
 	{
 		Files->AddSlot()[SNew(STextBlock).Text(FText::FromString(TEXT("No .xlsx or .xlsm files found in the selected folder.")))];
 	}

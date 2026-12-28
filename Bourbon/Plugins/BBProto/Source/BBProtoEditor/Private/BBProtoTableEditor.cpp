@@ -97,7 +97,7 @@ namespace BBTableEditor
 	{
 		int32 Index = INDEX_NONE;
 		int32 Id = 0;
-		TMap<FName, FString> Cells;
+		TMap<FName, FString> CellMap;
 	};
 
 	using FItem = TSharedPtr<FRow>;
@@ -117,7 +117,7 @@ namespace BBTableEditor
 
 		virtual TSharedRef<SWidget> GenerateWidgetForColumn(const FName& Column) override
 		{
-			const FString& Value = Item->Cells.FindChecked(Column);
+			const FString& Value = Item->CellMap.FindChecked(Column);
 			const FText Preview = FText::FromString(Value.Replace(TEXT("\r"), TEXT(" ")).Replace(TEXT("\n"), TEXT(" ")));
 
 			return SNew(SBox).Padding(FMargin(6, 4)).VAlign(VAlign_Center)
@@ -261,7 +261,7 @@ namespace BBTableEditor
 			float Width = 0;
 			for (const FProperty* Field : FieldArray)
 			{
-				const float Size = Field->GetFName() == IdColumn ? 90.f : FMath::Max(140.f, Field->GetName().Len() * 8.f + 30.f);
+				const float Size = Field->GetFName() == IdColumn ? 90.0f : FMath::Max(140.0f, Field->GetName().Len() * 8.0f + 30.0f);
 
 				Width += Size;
 
@@ -285,7 +285,7 @@ namespace BBTableEditor
 
 				for (const FProperty* Field : FieldArray)
 				{
-					Row->Cells.Add(Field->GetFName(), FormatValue(*Field, Field->ContainerPtrToValuePtr<void>(Data)));
+					Row->CellMap.Add(Field->GetFName(), FormatValue(*Field, Field->ContainerPtrToValuePtr<void>(Data)));
 				}
 
 				RowArray.Add(MoveTemp(Row));
@@ -305,7 +305,7 @@ namespace BBTableEditor
 			{
 				bool bMatch = Query.IsEmpty();
 
-				for (const auto& Cell : Row->Cells)
+				for (const auto& Cell : Row->CellMap)
 				{
 					if (bMatch || Cell.Value.Contains(Query))
 					{
@@ -327,7 +327,7 @@ namespace BBTableEditor
 
 			if (!Query.IsEmpty())
 			{
-				if (const auto* Exact = FilteredArray.FindByPredicate([&Query](const FItem& Row) { return Row->Cells.FindRef(IdColumn) == Query; }))
+				if (const auto* Exact = FilteredArray.FindByPredicate([&Query](const FItem& Row) { return Row->CellMap.FindRef(IdColumn) == Query; }))
 				{
 					Next = *Exact;
 				}
@@ -394,9 +394,9 @@ namespace BBTableEditor
 		void Open(UBBProtoTable* Table, const FAssetOpenArgs& Args)
 		{
 			const TSharedRef<FTabManager::FLayout> Layout = FTabManager::NewLayout("BBProtoTableEditor_v1")->AddArea(FTabManager::NewPrimaryArea()->Split(FTabManager::NewStack()->AddTab(TableTab, ETabState::OpenedTab)->SetHideTabWell(true)));
-			const TArray<UObject*> Objects = {Table};
+			const TArray<UObject*> ObjectArray = {Table};
 
-			InitAssetEditor(Args.GetToolkitMode(), Args.ToolkitHost, TEXT("BBProtoTableEditor"), Layout, true, false, Objects, false, false, EAssetOpenMethod::View);
+			InitAssetEditor(Args.GetToolkitMode(), Args.ToolkitHost, TEXT("BBProtoTableEditor"), Layout, true, false, ObjectArray, false, false, EAssetOpenMethod::View);
 		}
 
 		virtual FName GetToolkitFName() const override { return TEXT("BBProtoTableEditor"); }

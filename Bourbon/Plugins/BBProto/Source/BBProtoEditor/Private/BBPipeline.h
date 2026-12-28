@@ -65,5 +65,5 @@ namespace BB
 	bool TryParseInteger(const FString& Text, int64& OutValue);
 	bool TryParseBool(const FString& Text, bool& OutValue);
 	bool TryParseDouble(const FString& Text, const bool bSingle, double& OutValue);
-	bool SplitArray(const FString& Text, TArray<FString>& Items);
+	bool SplitArray(const FString& Text, TArray<FString>& ItemArray);
 }

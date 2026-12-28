@@ -7,8 +7,8 @@ namespace
 {
 	auto& GetRegistrations()
 	{
-		static TMap<FString, const BBTweak::FRegistration*> Registrations;
-		return Registrations;
+		static TMap<FString, const BBTweak::FRegistration*> RegistrationMap;
+		return RegistrationMap;
 	}
 
 	// Merge mappings only. Scalars and sequences replace the shared value.
