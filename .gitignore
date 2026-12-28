@@ -42,3 +42,6 @@ Desktop.ini
 /Chronicle/node_modules/
 /Chronicle/.docusaurus/
 /Chronicle/build/
+
+# Tools test code
+/Tools/Tests
