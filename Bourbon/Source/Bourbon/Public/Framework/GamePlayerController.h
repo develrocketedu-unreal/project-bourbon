@@ -26,9 +26,11 @@ class BOURBON_API AGamePlayerController : public APlayerController
 {
 	GENERATED_BODY()
 
+public:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 protected:
 	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	virtual void SetupInputComponent() override;
 
@@ -43,5 +45,5 @@ private:
 	TArray<FAbilityInput> AbilityInputArray;
 
 	void OnMove(const FInputActionValue& InputValue);
-	void OnAbilityInput(FGameplayTag InputTag);
+	void OnAbilityInput(const FGameplayTag InputTag);
 };

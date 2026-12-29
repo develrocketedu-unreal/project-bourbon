@@ -2,11 +2,34 @@
 
 #include "AbilitySystemComponent.h"
 #include "Combat/Tags/CombatGameplayTags.h"
+#include "Data/DataAssets/ConfigRegistryDataAsset.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Utilities/GameInstanceUtility.h"
+#include "Utilities/KzLog.h"
 
 void AHeroCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	const UConfigRegistryDataAsset* RegistryDataAsset = GameInstanceUtility::GetConfigRegistryDataAsset(GetWorld(), false);
+
+	if (!RegistryDataAsset)
+	{
+		KzLog::LogError(FString::Printf(TEXT("Cannot initialize %s. Check ConfigRegistryDataAsset on ProjectGameInstance."), *GetName()));
+
+		return;
+	}
+
+	const UHeroConfigDataAsset* ConfigDataAsset = RegistryDataAsset->GetHeroConfigDataAsset();
+
+	if (!ConfigDataAsset)
+	{
+		KzLog::LogError(FString::Printf(TEXT("Cannot initialize %s. HeroConfigDataAsset is not assigned on %s."), *GetName(), *RegistryDataAsset->GetName()));
+
+		return;
+	}
+
+	ApplyMovementData(*ConfigDataAsset);
 
 	for (const auto& [InputTag, AbilityClass] : InputAbilityMap)
 	{
@@ -16,6 +39,7 @@ void AHeroCharacter::BeginPlay()
 		}
 
 		const FGameplayAbilitySpecHandle Handle = GrantAbility(AbilityClass);
+
 		if (Handle.IsValid())
 		{
 			AbilityHandleMap.Add(InputTag, Handle);
@@ -35,18 +59,21 @@ void AHeroCharacter::HandleMoveInput(const FVector& MoveDirection)
 	AddMovementInput(MoveDirection);
 }
 
-void AHeroCharacter::HandleAbilityInput(FGameplayTag InputTag)
+void AHeroCharacter::HandleAbilityInput(const FGameplayTag InputTag)
 {
-	if (const FGameplayAbilitySpecHandle* Handle = AbilityHandleMap.Find(InputTag))
+	const FGameplayAbilitySpecHandle* AbilitySpecHandle = AbilityHandleMap.Find(InputTag);
+
+	if (!AbilitySpecHandle)
 	{
-		GetAbilitySystemComponent()->TryActivateAbility(*Handle);
+		return;
 	}
+
+	GetAbilitySystemComponent()->TryActivateAbility(*AbilitySpecHandle);
 }
 
 bool AHeroCharacter::CanMove() const
 {
 	const UCharacterMovementComponent* Movement = GetCharacterMovement();
 
-	return Movement && Movement->MovementMode != MOVE_None && !IsMoveInputIgnored()
-		&& !GetAbilitySystemComponent()->HasMatchingGameplayTag(CombatGameplayTags::Block_Move);
+	return Movement && Movement->MovementMode != MOVE_None && !IsMoveInputIgnored() && !GetAbilitySystemComponent()->HasMatchingGameplayTag(CombatGameplayTags::Block_Move);
 }

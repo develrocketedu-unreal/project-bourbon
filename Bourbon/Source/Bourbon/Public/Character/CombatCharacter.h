@@ -7,6 +7,7 @@
 #include "CombatCharacter.generated.h"
 
 class UAbilitySystemComponent;
+class UCombatConfigDataAsset;
 class UGameplayAbility;
 
 UCLASS(Abstract)
@@ -19,8 +20,10 @@ public:
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override { return AbilitySystemComponent; }
 
-protected:
 	virtual void BeginPlay() override;
+
+protected:
+	void ApplyMovementData(const UCombatConfigDataAsset& ConfigDataAsset) const;
 
 	FGameplayAbilitySpecHandle GrantAbility(TSubclassOf<UGameplayAbility> AbilityClass);
 

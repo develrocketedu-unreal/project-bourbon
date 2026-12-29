@@ -75,10 +75,15 @@ void AGamePlayerController::OnMove(const FInputActionValue& InputValue)
 	ControlledCharacter->HandleMoveInput(Direction.GetClampedToMaxSize(1.0));
 }
 
-void AGamePlayerController::OnAbilityInput(FGameplayTag InputTag)
+// ReSharper disable once CppMemberFunctionMayBeConst
+void AGamePlayerController::OnAbilityInput(const FGameplayTag InputTag)
 {
-	if (AHeroCharacter* Hero = GetPawn<AHeroCharacter>())
+	AHeroCharacter* ControlledCharacter = GetPawn<AHeroCharacter>();
+
+	if (!ControlledCharacter)
 	{
-		Hero->HandleAbilityInput(InputTag);
+		return;
 	}
+
+	ControlledCharacter->HandleAbilityInput(InputTag);
 }

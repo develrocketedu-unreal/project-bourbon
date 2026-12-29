@@ -2,6 +2,8 @@
 
 #include "Abilities/GameplayAbility.h"
 #include "AbilitySystemComponent.h"
+#include "Data/DataAssets/Config/CombatConfigDataAsset.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 ACombatCharacter::ACombatCharacter()
 {
@@ -18,6 +20,17 @@ void ACombatCharacter::BeginPlay()
 	{
 		GrantAbility(AbilityClass);
 	}
+}
+
+void ACombatCharacter::ApplyMovementData(const UCombatConfigDataAsset& ConfigDataAsset) const
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+
+	Movement->MaxWalkSpeed = ConfigDataAsset.GetMaxWalkSpeed();
+	Movement->MaxAcceleration = ConfigDataAsset.GetMaxAcceleration();
+	Movement->BrakingDecelerationWalking = ConfigDataAsset.GetBrakingDecelerationWalking();
+	Movement->RotationRate.Yaw = ConfigDataAsset.GetRotationRate();
+	Movement->MaxStepHeight = ConfigDataAsset.GetMaxStepHeight();
 }
 
 FGameplayAbilitySpecHandle ACombatCharacter::GrantAbility(TSubclassOf<UGameplayAbility> AbilityClass)
