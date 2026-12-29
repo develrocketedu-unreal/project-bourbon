@@ -1,6 +1,7 @@
 #include "Character/Monster/BBMonsterMovementComponent.h"
 
 #include "Character/Monster/BBBasicMonsterBase.h"
+#include "Character/Monster/BBMonsterAttackSlotSubsystem.h"
 #include "Character/Monster/BBMonsterSpatialGridSubsystem.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
@@ -18,6 +19,8 @@ void UBBMonsterMovementComponent::BeginPlay()
 	if (!IsValid(Monster) || !Monster->HasAuthority())
 		return;
 
+	// 같은 월드에 속한 모든 몬스터가 하나의 예약 목록을 공유한다.
+	AttackSlots = GetWorld()->GetSubsystem<UBBMonsterAttackSlotSubsystem>();
 	if (UBBMonsterSpatialGridSubsystem* Grid = GetWorld()->GetSubsystem<UBBMonsterSpatialGridSubsystem>())
 	{
 		SpatialGrid = Grid;
@@ -28,6 +31,8 @@ void UBBMonsterMovementComponent::BeginPlay()
 // 레벨에서 제거된 몬스터가 주변 검색에 남거나 재진입 시 돌진을 이어가지 않게 한다.
 void UBBMonsterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ReleaseAttackSlot();
+	AttackSlots.Reset();
 	if (UBBMonsterSpatialGridSubsystem* Grid = SpatialGrid.Get())
 		Grid->UnregisterMonster(Cast<ABBBasicMonsterBase>(GetOwner()));
 
@@ -35,6 +40,14 @@ void UBBMonsterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayReas
 	RemainingChargeDistance = 0.0;
 	StopMovementImmediately();
 	Super::EndPlay(EndPlayReason);
+}
+
+// 비활성 상태에서는 틱이 없으므로 이 시점에 예약을 직접 반환한다.
+void UBBMonsterMovementComponent::Deactivate()
+{
+	Super::Deactivate();
+	if (!IsActive())
+		ReleaseAttackSlot();
 }
 
 // 현재 이동 상태에 맞는 수평 최대 속도를 반환한다.
@@ -52,12 +65,23 @@ void UBBMonsterMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 
 	// 권한이 있는 몬스터만 캡슐을 이동하며 속도 계산에 유효한 시간만 사용한다.
 	if (!IsValid(PawnOwner) || !PawnOwner->HasAuthority() || !IsValid(UpdatedComponent) || ShouldSkipUpdate(DeltaTime))
+	{
+		ReleaseAttackSlot();
 		return;
+	}
 	if (!FMath::IsFinite(DeltaTime) || DeltaTime <= 0.0f)
 		return;
 
-	// 돌진이 끝나는 프레임에도 추적과 이격이 돌진 경로를 꺾지 않게 한다.
-	if (IsCharging())
+	// 사망 시에는 중력만 유지하고 즉시 다른 몬스터가 빈자리에 들어올 수 있게 한다.
+	ABBBasicMonsterBase* Monster = Cast<ABBBasicMonsterBase>(PawnOwner);
+	if (Monster && !Monster->IsAlive())
+	{
+		ReleaseAttackSlot();
+		RemainingChargeDistance = 0.0;
+		Velocity.X = 0.0;
+		Velocity.Y = 0.0;
+	}
+	else if (IsCharging())
 		MoveCharge(DeltaTime);
 	else
 		MoveTowardsPlayer(DeltaTime);
@@ -71,7 +95,7 @@ void UBBMonsterMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 
 	UpdateComponentVelocity();
 	if (UBBMonsterSpatialGridSubsystem* Grid = SpatialGrid.Get())
-		Grid->UpdateMonsterCell(Cast<ABBBasicMonsterBase>(PawnOwner));
+		Grid->UpdateMonsterCell(Monster);
 }
 
 // 공격 시점의 목표 위치를 향해 수평 돌진을 시작한다.
@@ -81,12 +105,17 @@ bool UBBMonsterMovementComponent::StartCharge(const FVector& TargetLocation)
 	if (IsCharging() || !IsActive() || !IsComponentTickEnabled())
 		return false;
 	if (!IsValid(PawnOwner) || !PawnOwner->HasAuthority()) return false;
+	const ABBBasicMonsterBase* Monster = Cast<ABBBasicMonsterBase>(PawnOwner);
+	if (Monster && !Monster->IsAlive()) return false;
 	if (!IsValid(UpdatedComponent) || TargetLocation.ContainsNaN())
 		return false;
 	if (!FMath::IsFinite(ChargeSpeed) || ChargeSpeed <= 0.0f)
 		return false;
 	if (!FMath::IsFinite(ChargeDistance) || ChargeDistance <= 0.0f)
 		return false;
+
+	// 돌진이 승인된 경우에만 자리를 비우고 공격 종료 후 현재 위치에서 다시 예약한다.
+	ReleaseAttackSlot();
 
 	// 수평 위치가 겹쳤으면 현재 전방으로 돌진하고, 이후에는 플레이어가 이동해도 방향을 유지한다.
 	const FVector ToTarget = TargetLocation - UpdatedComponent->GetComponentLocation();
@@ -137,17 +166,116 @@ void UBBMonsterMovementComponent::ApplyGravity(float DeltaTime)
 		Velocity.Z = 0.0;
 }
 
-// 플레이어 중심의 정지 구간을 유지하며 몬스터가 몰리면 정지 중에도 간격을 조정한다.
+// 월드에 자리를 반환하고 다음 대상에게 이전 예약이나 재시도 제한을 넘기지 않는다.
+void UBBMonsterMovementComponent::ReleaseAttackSlot()
+{
+	if (ReservedSlotIndex != INDEX_NONE)
+	{
+		if (UBBMonsterAttackSlotSubsystem* Slots = AttackSlots.Get())
+			Slots->ReleaseSlot(Cast<ABBBasicMonsterBase>(GetOwner()));
+	}
+
+	SlotTarget.Reset();
+	ReservedSlotIndex = INDEX_NONE;
+	BlockedSlotIndex = INDEX_NONE;
+	SlotRetryRemaining = 0.0f;
+	SlotStallElapsed = 0.0f;
+	PreviousSlotDistance = 0.0;
+}
+
+// 빈자리를 선점하고, 장시간 접근하지 못한 자리는 다른 몬스터에게 양보한다.
+bool UBBMonsterMovementComponent::TryGetAttackSlot(APawn* PlayerPawn, const FVector& FromPlayer, double Radius, float DeltaTime, FVector& OutSlotDirection)
+{
+	UBBMonsterAttackSlotSubsystem* Slots = AttackSlots.Get();
+	if (!Slots) return false;
+
+	// 플레이어가 교체되면 이전 대기 시간을 무시하고 즉시 새로 예약한다.
+	if (SlotTarget.Get() != PlayerPawn)
+	{
+		ReleaseAttackSlot();
+		SlotTarget = PlayerPawn;
+	}
+
+	// 만석일 때 외곽의 모든 몬스터가 매 프레임 자리를 검색하지 않게 한다.
+	SlotRetryRemaining = FMath::Max(0.0f, SlotRetryRemaining - DeltaTime);
+	if (SlotRetryRemaining > 0.0f) return false;
+
+	const float RetryDelay = FMath::IsFinite(SlotRetryInterval) ? FMath::Max(0.05f, SlotRetryInterval) : 0.25f;
+	int32 NewSlotIndex = INDEX_NONE;
+	if (!Slots->TryReserveSlot(Cast<ABBBasicMonsterBase>(PawnOwner), PlayerPawn, BlockedSlotIndex, NewSlotIndex, OutSlotDirection))
+	{
+		// 대체 위치가 없으면 다음 검색에서는 이전 자리도 다시 허용한다.
+		ReservedSlotIndex = INDEX_NONE;
+		BlockedSlotIndex = INDEX_NONE;
+		SlotRetryRemaining = RetryDelay;
+		return false;
+	}
+
+	// 플레이어가 멀어진 뒤 다시 따라붙는 경우도 진행으로 보도록 직전 프레임과 비교한다.
+	const double DistanceToSlot = (OutSlotDirection * Radius - FromPlayer).Size();
+	const double Tolerance = FMath::IsFinite(StopDistanceTolerance) ? FMath::Clamp<double>(StopDistanceTolerance, 0.0, Radius) : 0.0;
+	if (NewSlotIndex != ReservedSlotIndex || DistanceToSlot <= Tolerance || DistanceToSlot < PreviousSlotDistance - UE_KINDA_SMALL_NUMBER)
+		SlotStallElapsed = 0.0f;
+	else
+		SlotStallElapsed += DeltaTime;
+
+	PreviousSlotDistance = DistanceToSlot;
+	ReservedSlotIndex = NewSlotIndex;
+	BlockedSlotIndex = INDEX_NONE;
+	const float StallLimit = FMath::IsFinite(SlotStallTime) ? FMath::Max(0.1f, SlotStallTime) : 2.0f;
+	if (SlotStallElapsed >= StallLimit)
+	{
+		// 막힌 자리를 즉시 재선점하지 않도록 한 번은 다른 방향을 찾는다.
+		Slots->ReleaseSlot(Cast<ABBBasicMonsterBase>(PawnOwner));
+		BlockedSlotIndex = ReservedSlotIndex;
+		ReservedSlotIndex = INDEX_NONE;
+		SlotRetryRemaining = RetryDelay;
+		return false;
+	}
+
+	return true;
+}
+
+// 예약 방향이 멀면 바깥 원을 따라 돌고, 진입할 각도가 되면 자리로 곧장 이동한다.
+FVector UBBMonsterMovementComponent::CalculateSlotStep(const FVector& FromPlayer, const FVector& SlotDirection, double Radius, double Spacing, double MaxStep) const
+{
+	const double Distance = FromPlayer.Size();
+	const FVector Outward = FromPlayer.GetSafeNormal2D(UE_SMALL_NUMBER, SlotDirection);
+	const FVector ToSlot = SlotDirection * Radius - FromPlayer;
+
+	// 이격을 끈 경우에도 작은 방향 오차는 직선 접근으로 해소한다.
+	const double DirectionGap = (SlotDirection - Outward).Size() * Radius;
+	const double EntryWidth = FMath::Clamp(Spacing * 0.5, Radius * 0.1, Radius);
+	if (DirectionGap <= EntryWidth || Distance <= UE_KINDA_SMALL_NUMBER)
+		return ToSlot.GetClampedToMaxSize(MaxStep);
+
+	// 정반대에서 부동소수점 오차로 좌우가 바뀌지 않도록 같은 쪽을 선택한다.
+	const FVector Tangent(-Outward.Y, Outward.X, 0.0);
+	const double Side = FVector::DotProduct(Tangent, SlotDirection);
+	const double Alignment = FVector::DotProduct(Outward, SlotDirection);
+	const double Angle = Alignment < 0.0 && FMath::IsNearlyZero(Side) ? UE_DOUBLE_PI : FMath::Atan2(Side, Alignment);
+	const double TurnStep = FMath::Clamp(Angle * Distance, -MaxStep, MaxStep);
+
+	// 앞줄을 가로지르지 않도록 몬스터 한 마리 간격을 두고 접선 방향으로 이동한다.
+	const double RadialStep = FMath::Clamp(Radius + Spacing - Distance, -MaxStep, MaxStep);
+	return (Tangent * TurnStep + Outward * RadialStep).GetClampedToMaxSize(MaxStep);
+}
+
+// 예약 범위 안에서 포위 위치를 찾고, 자리가 없으면 외곽에서 간격을 유지한다.
 void UBBMonsterMovementComponent::MoveTowardsPlayer(float DeltaTime)
 {
 	// 목표가 사라지거나 수평 이동이 정지해도 이전 낙하 속도는 보존한다.
 	Velocity.X = 0.0;
 	Velocity.Y = 0.0;
 	const double MaxStep = static_cast<double>(GetMaxSpeed()) * DeltaTime;
-	if (MaxStep <= 0.0) return;
+	if (MaxStep <= 0.0)
+	{
+		ReleaseAttackSlot();
+		return;
+	}
 
 	const FVector StartLocation = UpdatedComponent->GetComponentLocation();
-	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	const bool bHasPlayer = IsValid(PlayerPawn) && PlayerPawn != PawnOwner;
 	FVector Facing = UpdatedComponent->GetForwardVector().GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
 	FVector DesiredStep = FVector::ZeroVector;
@@ -155,19 +283,42 @@ void UBBMonsterMovementComponent::MoveTowardsPlayer(float DeltaTime)
 	if (bHasPlayer)
 	{
 		// 수평 좌표가 일치하면 현재 바라보는 방향의 반대로 빠져나온다.
-		const FVector ToPlayer = PlayerPawn->GetActorLocation() - StartLocation;
-		Facing = ToPlayer.GetSafeNormal2D(UE_SMALL_NUMBER, Facing);
+		FVector FromPlayer = StartLocation - PlayerPawn->GetActorLocation();
+		FromPlayer.Z = 0.0;
+		const double Distance = FromPlayer.Size();
+		Facing = (-FromPlayer).GetSafeNormal2D(UE_SMALL_NUMBER, Facing);
 		const double TargetDistance = FMath::IsFinite(StopDistance) ? FMath::Max(StopDistance, 0.0f) : 0.0;
 		const double Tolerance = FMath::IsFinite(StopDistanceTolerance) ? FMath::Clamp<double>(StopDistanceTolerance, 0.0, TargetDistance) : 0.0;
-		const double DistanceError = ToPlayer.Size2D() - TargetDistance;
+		const double Spacing = FMath::IsFinite(SeparationDistance) ? FMath::Clamp(SeparationDistance, 0.0f, UBBMonsterSpatialGridSubsystem::MaxSearchRadius) : 0.0;
+		const double WaitRadius = FMath::Max<double>(TargetDistance + Spacing, FMath::IsFinite(WaitingDistance) ? WaitingDistance : 0.0f);
+		const double ReserveRadius = FMath::Max<double>(WaitRadius + Tolerance, FMath::IsFinite(ReservationDistance) ? ReservationDistance : 0.0f);
 
-		// 허용 구간 밖에서만 추적 또는 후퇴하며 큰 프레임에서도 목표 거리를 지나치지 않는다.
-		if (FMath::Abs(DistanceError) > Tolerance)
-			DesiredStep = Facing * FMath::Clamp(DistanceError, -MaxStep, MaxStep);
+		// 경계에서 플레이어가 조금 움직일 때마다 예약과 반환이 반복되지 않도록 여유를 둔다.
+		const double Range = ReserveRadius + (ReservedSlotIndex != INDEX_NONE ? Tolerance : 0.0);
+		const bool bInRange = bUseAttackSlots && AttackSlots.IsValid() && TargetDistance > 0.0 && Distance <= Range;
+		if (!bInRange)
+			ReleaseAttackSlot();
+
+		FVector SlotDirection;
+		double DistanceError = Distance - TargetDistance;
+		if (bInRange && TryGetAttackSlot(PlayerPawn, FromPlayer, TargetDistance, DeltaTime, SlotDirection))
+		{
+			DesiredStep = CalculateSlotStep(FromPlayer, SlotDirection, TargetDistance, Spacing, MaxStep);
+		}
+		else
+		{
+			// 만석이면 외곽에서 기다리고 범위 밖에서는 기존 직선 추적을 유지한다.
+			if (bInRange)
+				DistanceError = Distance - WaitRadius;
+			if (FMath::Abs(DistanceError) > Tolerance)
+				DesiredStep = Facing * FMath::Clamp(DistanceError, -MaxStep, MaxStep);
+		}
 
 		// 다른 몬스터에게 밀려도 플레이어와의 최소 거리를 우선한다.
 		MaxApproach = FMath::Max(DistanceError + Tolerance, -MaxStep);
 	}
+	else
+		ReleaseAttackSlot();
 
 	FVector Step = AdjustForNearbyMonsters(DesiredStep, MaxStep);
 	const double Approach = FVector::DotProduct(Step, Facing);
@@ -208,10 +359,20 @@ FVector UBBMonsterMovementComponent::AdjustForNearbyMonsters(const FVector& Desi
 	FVector Separation = FVector::ZeroVector;
 	for (const ABBBasicMonsterBase* OtherMonster : NearbyMonsters)
 	{
+		if (!OtherMonster->IsAlive()) continue;
+
 		FVector Away = Location - OtherMonster->GetActorLocation();
 		Away.Z = 0.0;
 		const double Distance = Away.Size();
 		if (Distance >= Spacing + MaxStep) continue;
+
+		// 외곽 대기자 쪽에서만 이격하도록 해 예약자의 진입로를 막지 않게 한다.
+		if (ReservedSlotIndex != INDEX_NONE)
+		{
+			const UBBMonsterMovementComponent* OtherMovement = Cast<UBBMonsterMovementComponent>(OtherMonster->GetMovementComponent());
+			if (OtherMovement && OtherMovement->SlotTarget.IsValid() && OtherMovement->ReservedSlotIndex == INDEX_NONE)
+				continue;
+		}
 
 		// 같은 지점에서 스폰되면 개체 쌍마다 다른 축을 정하고 서로 반대쪽으로 밀어낸다.
 		if (Distance <= UE_KINDA_SMALL_NUMBER)

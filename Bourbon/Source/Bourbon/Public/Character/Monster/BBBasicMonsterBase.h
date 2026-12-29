@@ -20,6 +20,9 @@ public:
 	// Pawn의 이동 상태를 조회할 때 전용 이동 컴포넌트를 반환한다.
 	virtual UPawnMovementComponent* GetMovementComponent() const override;
 
+	// 체력이 소진된 몬스터가 공격 자리를 점유하지 않도록 생존 여부를 반환한다.
+	bool IsAlive() const { return CurrentHealth > 0.0f; }
+
 protected:
 	// 에디터에서 지정한 능력치를 검증하고 개체별 전투 상태를 초기화한다.
 	virtual void BeginPlay() override;
