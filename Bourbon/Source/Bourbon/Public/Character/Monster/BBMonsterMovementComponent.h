@@ -1,0 +1,86 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PawnMovementComponent.h"
+#include "BBMonsterMovementComponent.generated.h"
+
+class ABBBasicMonsterBase;
+class UBBMonsterSpatialGridSubsystem;
+
+UCLASS()
+class BOURBON_API UBBMonsterMovementComponent : public UPawnMovementComponent
+{
+	GENERATED_BODY()
+
+public:
+	// 현재 이동 상태에 맞는 수평 최대 속도를 반환한다.
+	virtual float GetMaxSpeed() const override;
+
+	// 추적 또는 돌진 후 중력을 적용하고 격자 위치를 갱신한다.
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	// 공격 시점의 목표 위치를 향해 수평 돌진을 시작한다.
+	bool StartCharge(const FVector& TargetLocation);
+
+	// 현재 돌진 중인지 반환한다.
+	bool IsCharging() const;
+
+protected:
+	// 이동을 담당하는 월드의 격자에 몬스터를 등록한다.
+	virtual void BeginPlay() override;
+
+	// 몬스터가 월드에서 사라질 때 격자 등록과 이동 상태를 정리한다.
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
+	float MoveSpeed = 300.0f;
+
+	// 캡슐 중심과 플레이어 Pawn 중심 사이에 남겨 둘 수평 거리다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", ForceUnits = "cm"))
+	float StopDistance = 100.0f;
+
+	// 목표 거리 앞뒤로 추적과 후퇴를 모두 멈추는 여유를 둔다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", ForceUnits = "cm"))
+	float StopDistanceTolerance = 10.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Separation", meta = (ClampMin = "0.0", ClampMax = "1000.0", ForceUnits = "cm"))
+	float SearchRadius = 120.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Separation", meta = (ClampMin = "0.0", ClampMax = "1000.0", ForceUnits = "cm"))
+	float SeparationDistance = 80.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Separation", meta = (ClampMin = "0.0"))
+	float SeparationStrength = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Charge", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
+	float ChargeSpeed = 1200.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Charge", meta = (ClampMin = "0.0", ForceUnits = "cm"))
+	float ChargeDistance = 300.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Gravity", meta = (ClampMin = "0.0"))
+	float GravityScale = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Gravity", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
+	float MaxFallSpeed = 4000.0f;
+
+private:
+	// 플레이어와의 거리를 유지하면서 주변 몬스터 사이로 이동한다.
+	void MoveTowardsPlayer(float DeltaTime);
+
+	// 주변 셀의 몬스터와 간격을 유지하도록 수평 이동량을 조정한다.
+	FVector AdjustForNearbyMonsters(const FVector& DesiredStep, double MaxStep);
+
+	// 벽에 막히거나 설정한 거리를 소진할 때까지 고정된 방향으로 이동한다.
+	void MoveCharge(float DeltaTime);
+
+	// 수평 이동과 별개로 중력을 적용하고 착지 시 낙하를 멈춘다.
+	void ApplyGravity(float DeltaTime);
+
+	FVector ChargeDirection = FVector::ZeroVector;
+	double RemainingChargeDistance = 0.0;
+
+	// 격자는 월드가 소유하고 근처 몬스터 목록은 한 번의 이격 계산 동안만 사용한다.
+	TWeakObjectPtr<UBBMonsterSpatialGridSubsystem> SpatialGrid;
+	TArray<ABBBasicMonsterBase*> NearbyMonsters;
+};
