@@ -1,6 +1,6 @@
-#include "Character/Monster/BBMeleeMonster.h"
+#include "Character/Monster/Lagacy/BBMeleeMonster.h"
 
-#include "Character/Monster/BBMonsterMovementComponent.h"
+#include "Character/Monster/Lagacy/BBMonsterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Utilities/KzLog.h"

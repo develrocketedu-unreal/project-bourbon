@@ -14,8 +14,17 @@ class BOURBON_API UBBMonsterMovementComponent : public UPawnMovementComponent
 	GENERATED_BODY()
 
 public:
-	// 스폰 시 몬스터마다 달라지는 이동과 돌진 값만 적용한다.
+	// BeginPlay 전이나 풀 대기 중에 몬스터별 이동과 돌진 값을 적용한다.
 	bool TryApplyMovementData(const FBBMonsterStatsProto& Stats);
+
+	// 풀로 돌아갈 때 격자와 공격 자리에서 빠지고 이동을 멈춘다.
+	void PauseForPool();
+
+	// 풀에서 꺼낸 몬스터를 새 위치에 등록하고 이동을 다시 시작한다.
+	void ResumeFromPool();
+
+	// 시야 밖에서는 이동과 액터 틱 간격을 늘리고 복귀하거나 돌진하면 원래 간격을 사용한다.
+	void ApplySimulationLOD(bool bOffscreen);
 
 	// 현재 이동 상태에 맞는 수평 최대 속도를 반환한다.
 	virtual float GetMaxSpeed() const override;
@@ -38,6 +47,10 @@ protected:
 
 	// 몬스터가 월드에서 사라질 때 격자 등록과 공격 자리, 이동 상태를 정리한다.
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// 시야 밖에서도 추적과 충돌을 유지할 이동 갱신 간격이다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|LOD", meta = (ClampMin = "0.01", ClampMax = "1.0", ForceUnits = "s"))
+	float OffscreenTickInterval = 0.1f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
 	float MoveSpeed = 300.0f;
@@ -93,6 +106,12 @@ protected:
 	float MaxFallSpeed = 4000.0f;
 
 private:
+	// 처음 등장하거나 풀에서 복귀한 몬스터를 현재 위치의 전투 격자에 등록한다.
+	void RegisterWithCrowd();
+
+	// 월드 이탈과 풀 반환 시 격자 등록과 진행 중인 이동을 함께 정리한다.
+	void UnregisterAndResetMovement();
+
 	// 플레이어와의 거리를 유지하면서 주변 몬스터 사이로 이동한다.
 	void MoveTowardsPlayer(float DeltaTime);
 
@@ -119,6 +138,18 @@ private:
 
 	FVector ChargeDirection = FVector::ZeroVector;
 	double RemainingChargeDistance = 0.0;
+	double ChargeStartTime = 0.0;
+
+	// 시야나 돌진 상태가 바뀔 때만 이동 설정을 전환하고 원래 값을 복원한다.
+	bool bWasOffscreen = false;
+	bool bWasCharging = false;
+	bool bRestoreUpdateOnlyIfRendered = false;
+	float NormalTickInterval = 0.0f;
+	float NormalActorTickInterval = 0.0f;
+
+	// 일반 이동 정지와 풀 대기를 구분하고, 같은 틱에 재사용돼도 이전 스윕 결과를 버린다.
+	bool bPausedForPool = false;
+	bool bMovementInterrupted = false;
 
 	// 같은 월드의 격자와 공격 자리를 하나의 서브시스템에서 조회한다.
 	TWeakObjectPtr<UBBMonsterCrowdCombatSubsystem> CrowdCombat;
