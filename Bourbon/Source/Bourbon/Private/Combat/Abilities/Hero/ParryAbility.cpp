@@ -1,5 +1,6 @@
 #include "Combat/Abilities/Hero/ParryAbility.h"
 
+#include "Character/GameAnimInstance.h"
 #include "Combat/Tags/CombatGameplayTags.h"
 #include "Data/DataAssets/Config/HeroConfigDataAsset.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -46,6 +47,11 @@ void UParryAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpec
 	// Discard movement input queued earlier in the same frame.
 	Movement->ConsumeInputVector();
 	Movement->StopMovementImmediately();
+
+	if (UGameAnimInstance* AnimInstance = Cast<UGameAnimInstance>(AbilityActorInfo->GetAnimInstance()))
+	{
+		AnimInstance->OnParryStarted();
+	}
 
 	OpenWindow(CombatGameplayTags::State_ParryWindow, CombatGameplayTags::Event_Parry_Success, ParryWindow);
 }

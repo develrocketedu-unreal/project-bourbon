@@ -1,6 +1,7 @@
 #include "Combat/Abilities/Hero/DodgeAbility.h"
 
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
+#include "Character/GameAnimInstance.h"
 #include "Character/Hero/HeroCharacter.h"
 #include "Combat/Tags/CombatGameplayTags.h"
 #include "Data/DataAssets/Config/HeroConfigDataAsset.h"
@@ -42,6 +43,11 @@ void UDodgeAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpec
 		EndAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo, true, true);
 
 		return;
+	}
+
+	if (UGameAnimInstance* AnimInstance = Cast<UGameAnimInstance>(AbilityActorInfo->GetAnimInstance()))
+	{
+		AnimInstance->OnDodgeStarted();
 	}
 
 	OpenWindow(CombatGameplayTags::State_PerfectDodgeWindow, CombatGameplayTags::Event_Dodge_Perfect, FMath::Min(PerfectDodgeWindow, Duration));

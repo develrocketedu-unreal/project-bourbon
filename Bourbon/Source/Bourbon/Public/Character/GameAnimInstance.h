@@ -12,6 +12,12 @@ class BOURBON_API UGameAnimInstance : public UAnimInstance
 public:
 	virtual void NativeUpdateAnimation(const float DeltaSeconds) override;
 
+	UFUNCTION(BlueprintImplementableEvent, Category = "Combat")
+	void OnDodgeStarted();
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Combat")
+	void OnParryStarted();
+
 private:
 	UPROPERTY(BlueprintReadOnly, Category = "Movement", meta = (AllowPrivateAccess = "true"))
 	bool bIsMoving = false;

@@ -49,11 +49,11 @@ void AGamePlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Canceled, this, &AGamePlayerController::OnMove);
 	}
 
-	for (const FAbilityInput& Input : AbilityInputArray)
+	for (const auto& [InputAction, InputTag] : AbilityInputArray)
 	{
-		if (Input.InputAction && Input.InputTag.IsValid())
+		if (InputAction && InputTag.IsValid())
 		{
-			EnhancedInput->BindAction(Input.InputAction, ETriggerEvent::Started, this, &AGamePlayerController::OnAbilityInput, Input.InputTag);
+			EnhancedInput->BindAction(InputAction, ETriggerEvent::Started, this, &AGamePlayerController::OnAbilityInput, InputTag);
 		}
 	}
 }
