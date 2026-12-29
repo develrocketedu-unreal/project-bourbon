@@ -48,6 +48,14 @@ void AGamePlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Completed, this, &AGamePlayerController::OnMove);
 		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Canceled, this, &AGamePlayerController::OnMove);
 	}
+
+	for (const FAbilityInput& Input : AbilityInputArray)
+	{
+		if (Input.InputAction && Input.InputTag.IsValid())
+		{
+			EnhancedInput->BindAction(Input.InputAction, ETriggerEvent::Started, this, &AGamePlayerController::OnAbilityInput, Input.InputTag);
+		}
+	}
 }
 
 // ReSharper disable once CppMemberFunctionMayBeConst
@@ -65,4 +73,12 @@ void AGamePlayerController::OnMove(const FInputActionValue& InputValue)
 	const FVector Direction = CameraYaw.RotateVector(FVector(Axis.Y, Axis.X, 0.0f));
 
 	ControlledCharacter->HandleMoveInput(Direction.GetClampedToMaxSize(1.0));
+}
+
+void AGamePlayerController::OnAbilityInput(FGameplayTag InputTag)
+{
+	if (AHeroCharacter* Hero = GetPawn<AHeroCharacter>())
+	{
+		Hero->HandleAbilityInput(InputTag);
+	}
 }
