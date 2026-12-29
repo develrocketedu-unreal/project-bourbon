@@ -1,8 +1,8 @@
-#include "Character/Monster/BBMonsterMovementComponent.h"
+#include "Character/Monster/Lagacy/BBMonsterMovementComponent.h"
 
 #include "Bourbon/Generated/Proto/BBMonsterStatsProto.h"
-#include "Character/Monster/BBBasicMonsterBase.h"
-#include "Character/Monster/BBMonsterCrowdCombatSubsystem.h"
+#include "Character/Monster/Lagacy/BBBasicMonsterBase.h"
+#include "Character/Monster/Lagacy/BBMonsterCrowdCombatSubsystem.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -11,7 +11,8 @@
 // 몬스터 스탯에 있는 추적과 돌진 설정만 검증한 뒤 한 번에 적용한다.
 bool UBBMonsterMovementComponent::TryApplyMovementData(const FBBMonsterStatsProto& Stats)
 {
-	if (HasBegunPlay()) return false;
+	// 단순히 이동을 멈춘 몬스터는 전투 중일 수 있으므로 풀 대기 중에만 재설정을 허용한다.
+	if (HasBegunPlay() && !bPausedForPool) return false;
 
 	// 0으로 추적이나 돌진을 끌 수 있으므로 음수와 유한하지 않은 값만 거부한다.
 	for (const float Value : {Stats.GetMoveSpeed(), Stats.GetStopDistance(), Stats.GetChargeSpeed(), Stats.GetChargeDistance()})
@@ -33,10 +34,82 @@ void UBBMonsterMovementComponent::BeginPlay()
 	// 기존 블루프린트의 평면 고정 설정이 남아 있어도 낙하할 수 있어야 한다.
 	SetPlaneConstraintEnabled(false);
 	Super::BeginPlay();
+	if (!bPausedForPool)
+		RegisterWithCrowd();
+}
 
-	ABBBasicMonsterBase* Monster = Cast<ABBBasicMonsterBase>(GetOwner());
-	if (!IsValid(Monster) || !Monster->HasAuthority())
+// 레벨에서 제거된 몬스터가 주변 검색에 남거나 재진입 시 돌진을 이어가지 않게 한다.
+void UBBMonsterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UnregisterAndResetMovement();
+	Super::EndPlay(EndPlayReason);
+}
+
+// 풀로 돌아갈 때 격자와 공격 자리에서 빠지고 이동을 멈춘다.
+void UBBMonsterMovementComponent::PauseForPool()
+{
+	if (bPausedForPool) return;
+
+	// 비활성화 이벤트가 실행되기 전에 이전 스폰의 이동 상태를 모두 비운다.
+	bPausedForPool = true;
+	UnregisterAndResetMovement();
+	Deactivate();
+}
+
+// 풀에서 꺼낸 몬스터를 새 위치에 등록하고 이동을 다시 시작한다.
+void UBBMonsterMovementComponent::ResumeFromPool()
+{
+	if (!bPausedForPool || !HasBegunPlay()) return;
+
+	// 활성화 이벤트가 실행될 때 이미 새 위치에서 주변 몬스터를 검색할 수 있게 한다.
+	bPausedForPool = false;
+	RegisterWithCrowd();
+	Activate(true);
+}
+
+// 시야 밖에서는 이동과 액터 틱 간격을 늘리고 복귀하거나 돌진하면 원래 간격을 사용한다.
+void UBBMonsterMovementComponent::ApplySimulationLOD(bool bOffscreen)
+{
+	const bool bCharging = bOffscreen && IsCharging();
+	if (bOffscreen == bWasOffscreen && bCharging == bWasCharging)
 		return;
+
+	// 시야를 벗어난 채 돌진해도 처음 저장한 이동 설정을 덮어쓰지 않는다.
+	if (!bWasOffscreen)
+	{
+		NormalTickInterval = GetComponentTickInterval();
+		NormalActorTickInterval = IsValid(PawnOwner) ? PawnOwner->GetActorTickInterval() : 0.0f;
+		bRestoreUpdateOnlyIfRendered = bUpdateOnlyIfRendered;
+	}
+
+	// 메시가 숨겨져도 추적과 돌진 중에는 렌더링 시각 때문에 이동을 건너뛰지 않는다.
+	bWasOffscreen = bOffscreen;
+	bWasCharging = bCharging;
+	bUpdateOnlyIfRendered = !bOffscreen && bRestoreUpdateOnlyIfRendered;
+
+	// 호스트의 시야에 따라 다른 플레이어의 전투가 느려지지 않도록 단독 플레이에서만 간격을 늘린다.
+	const bool bReduceTicks = bOffscreen && !bCharging && GetWorld()->IsNetMode(NM_Standalone);
+	const float Interval = FMath::IsFinite(OffscreenTickInterval) ? FMath::Clamp(OffscreenTickInterval, 0.01f, 1.0f) : 0.1f;
+	const float TargetInterval = bReduceTicks ? FMath::Max(Interval, NormalTickInterval) : NormalTickInterval;
+
+	// 간격이 바뀔 때만 남은 대기를 갱신해 매 프레임 다음 틱이 밀리지 않도록 한다.
+	if (GetComponentTickInterval() != TargetInterval)
+		SetComponentTickIntervalAndCooldown(TargetInterval);
+
+	// 기본 Pawn 틱은 꺼져 있지만 파생 블루프린트에서 사용하는 경우 같은 기준을 적용한다.
+	if (IsValid(PawnOwner) && PawnOwner->PrimaryActorTick.bCanEverTick)
+	{
+		const float ActorInterval = bReduceTicks ? FMath::Max(Interval, NormalActorTickInterval) : NormalActorTickInterval;
+		if (PawnOwner->GetActorTickInterval() != ActorInterval)
+			PawnOwner->PrimaryActorTick.UpdateTickIntervalAndCoolDown(ActorInterval);
+	}
+}
+
+// 처음 등장하거나 풀에서 복귀한 몬스터를 현재 위치의 전투 격자에 등록한다.
+void UBBMonsterMovementComponent::RegisterWithCrowd()
+{
+	ABBBasicMonsterBase* Monster = Cast<ABBBasicMonsterBase>(GetOwner());
+	if (!IsValid(Monster) || !Monster->HasAuthority()) return;
 
 	// 같은 월드에서 근처 몬스터 조회와 공격 자리 예약을 함께 처리한다.
 	if (UBBMonsterCrowdCombatSubsystem* Combat = GetWorld()->GetSubsystem<UBBMonsterCrowdCombatSubsystem>())
@@ -46,18 +119,24 @@ void UBBMonsterMovementComponent::BeginPlay()
 	}
 }
 
-// 레벨에서 제거된 몬스터가 주변 검색에 남거나 재진입 시 돌진을 이어가지 않게 한다.
-void UBBMonsterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+// 월드 이탈과 풀 반환 시 격자 등록과 진행 중인 이동을 함께 정리한다.
+void UBBMonsterMovementComponent::UnregisterAndResetMovement()
 {
+	// 충돌 콜백에서 즉시 재사용하더라도 이전 스윕이 속도나 격자 위치를 덮어쓰지 않게 한다.
+	bMovementInterrupted = true;
+
 	// 등록 해제 시 월드의 예약도 반환되므로 컴포넌트에는 로컬 상태만 정리한다.
 	if (UBBMonsterCrowdCombatSubsystem* Combat = CrowdCombat.Get())
 		Combat->UnregisterMonster(Cast<ABBBasicMonsterBase>(GetOwner()));
 
 	CrowdCombat.Reset();
 	ResetAttackSlotState();
+	NearbyMonsters.Reset();
+	ChargeDirection = FVector::ZeroVector;
 	RemainingChargeDistance = 0.0;
+	ChargeStartTime = 0.0;
+	ApplySimulationLOD(false);
 	StopMovementImmediately();
-	Super::EndPlay(EndPlayReason);
 }
 
 // 비활성 상태에서는 틱이 없으므로 이 시점에 예약을 직접 반환한다.
@@ -79,7 +158,11 @@ float UBBMonsterMovementComponent::GetMaxSpeed() const
 // 추적 또는 돌진 후 중력을 적용하고 격자 위치를 갱신한다.
 void UBBMonsterMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
+	// 풀에서 복귀해도 중단된 틱을 이어서 처리하지 않고 다음 틱부터 새로 이동한다.
+	if (bPausedForPool) return;
+	bMovementInterrupted = false;
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (bMovementInterrupted) return;
 
 	// 권한이 있는 몬스터만 캡슐을 이동하며 속도 계산에 유효한 시간만 사용한다.
 	if (!IsValid(PawnOwner) || !PawnOwner->HasAuthority() || !IsValid(UpdatedComponent) || ShouldSkipUpdate(DeltaTime))
@@ -104,12 +187,16 @@ void UBBMonsterMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	else
 		MoveTowardsPlayer(DeltaTime);
 
-	// 충돌 이벤트에서 대상이 제거될 수 있으므로 각 스윕 뒤에 다시 확인한다.
-	if (!IsValid(UpdatedComponent) || !IsValid(PawnOwner))
+	// 충돌 이벤트에서 대상이 제거되거나 풀로 돌아갈 수 있으므로 각 스윕 뒤에 다시 확인한다.
+	if (bMovementInterrupted || !IsValid(UpdatedComponent) || !IsValid(PawnOwner))
 		return;
 	ApplyGravity(DeltaTime);
-	if (!IsValid(UpdatedComponent) || !IsValid(PawnOwner))
+	if (bMovementInterrupted || !IsValid(UpdatedComponent) || !IsValid(PawnOwner))
 		return;
+
+	// 돌진이 끝나거나 사망하면 마지막 시야 판정에 맞춰 추적 간격을 돌려놓는다.
+	if (bWasCharging && !IsCharging())
+		ApplySimulationLOD(bWasOffscreen);
 
 	UpdateComponentVelocity();
 	if (UBBMonsterCrowdCombatSubsystem* Combat = CrowdCombat.Get())
@@ -120,7 +207,7 @@ void UBBMonsterMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 bool UBBMonsterMovementComponent::StartCharge(const FVector& TargetLocation)
 {
 	// 이미 진행 중인 공격을 덮어쓰거나 이동할 수 없는 상태에서 피격을 판정하지 않는다.
-	if (IsCharging() || !IsActive() || !IsComponentTickEnabled())
+	if (bPausedForPool || IsCharging() || !IsActive() || !IsComponentTickEnabled())
 		return false;
 	if (!IsValid(PawnOwner) || !PawnOwner->HasAuthority()) return false;
 	const ABBBasicMonsterBase* Monster = Cast<ABBBasicMonsterBase>(PawnOwner);
@@ -140,6 +227,10 @@ bool UBBMonsterMovementComponent::StartCharge(const FVector& TargetLocation)
 	const FVector Forward = UpdatedComponent->GetForwardVector().GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
 	ChargeDirection = ToTarget.GetSafeNormal2D(UE_SMALL_NUMBER, Forward);
 	RemainingChargeDistance = ChargeDistance;
+
+	// 시야 밖에서도 다음 추적 틱을 기다리지 않고 돌진 간격을 적용한다.
+	ChargeStartTime = GetWorld()->GetTimeSeconds();
+	ApplySimulationLOD(bWasOffscreen);
 	return true;
 }
 
@@ -152,12 +243,18 @@ bool UBBMonsterMovementComponent::IsCharging() const
 // 정해진 거리까지만 돌진하고 벽에 막히면 수평 이동만 종료한다.
 void UBBMonsterMovementComponent::MoveCharge(float DeltaTime)
 {
+	// 첫 틱에 누적된 추적 대기 시간은 돌진 거리에서 제외하고 중력에는 그대로 반영한다.
+	const UWorld* World = GetWorld();
+	const double ChargeElapsed = FMath::Max<double>(World->GetTimeSeconds() - ChargeStartTime, World->GetDeltaSeconds()) * PawnOwner->CustomTimeDilation;
+	const double ChargeDelta = FMath::Min<double>(DeltaTime, ChargeElapsed);
+
 	// 돌진 도중 속도를 0으로 바꿔도 돌진 상태가 계속 남지 않도록 한다.
 	const double Speed = GetMaxSpeed();
-	const double StepDistance = FMath::Min(Speed * DeltaTime, RemainingChargeDistance);
+	const double StepDistance = FMath::Min(Speed * ChargeDelta, RemainingChargeDistance);
 	FHitResult Hit;
 	if (StepDistance > 0.0)
 		SafeMoveUpdatedComponent(ChargeDirection * StepDistance, ChargeDirection.ToOrientationQuat(), true, Hit);
+	if (bMovementInterrupted) return;
 
 	// 마지막 이동 구간의 오버랩도 공격으로 처리할 수 있도록 스윕이 끝난 뒤 거리를 차감한다.
 	RemainingChargeDistance = Hit.bBlockingHit || StepDistance <= 0.0 ? 0.0 : RemainingChargeDistance - StepDistance;
@@ -180,6 +277,7 @@ void UBBMonsterMovementComponent::ApplyGravity(float DeltaTime)
 
 	FHitResult Hit;
 	SafeMoveUpdatedComponent(FVector(0.0, 0.0, StepZ), UpdatedComponent->GetComponentQuat(), true, Hit);
+	if (bMovementInterrupted) return;
 	if (Hit.bBlockingHit && Hit.Normal.Z * StepZ < 0.0)
 		Velocity.Z = 0.0;
 }
@@ -355,7 +453,7 @@ void UBBMonsterMovementComponent::MoveTowardsPlayer(float DeltaTime)
 	// 뒷걸음질하거나 옆으로 비킬 때도 플레이어를 바라보며 벽을 통과하지 않는다.
 	FHitResult Hit;
 	SafeMoveUpdatedComponent(Step, Facing.ToOrientationQuat(), true, Hit);
-	if (!IsValid(UpdatedComponent) || Hit.bBlockingHit)
+	if (bMovementInterrupted || !IsValid(UpdatedComponent) || Hit.bBlockingHit)
 		return;
 
 	const FVector ActualStep = UpdatedComponent->GetComponentLocation() - StartLocation;
