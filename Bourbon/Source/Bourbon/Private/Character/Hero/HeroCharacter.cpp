@@ -1,6 +1,7 @@
 #include "Character/Hero/HeroCharacter.h"
 
 #include "AbilitySystemComponent.h"
+#include "Combat/Attributes/HeroAttributeSet.h"
 #include "Combat/Tags/CombatGameplayTags.h"
 #include "Data/DataAssets/ConfigRegistryDataAsset.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -10,6 +11,8 @@
 void AHeroCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	GetAbilitySystemComponent()->AddSet<UHeroAttributeSet>();
 
 	const UConfigRegistryDataAsset* RegistryDataAsset = GameInstanceUtility::GetConfigRegistryDataAsset(GetWorld(), false);
 

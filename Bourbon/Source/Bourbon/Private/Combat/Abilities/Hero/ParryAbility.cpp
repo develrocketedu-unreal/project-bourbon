@@ -1,0 +1,63 @@
+#include "Combat/Abilities/Hero/ParryAbility.h"
+
+#include "Combat/Tags/CombatGameplayTags.h"
+#include "Data/DataAssets/Config/HeroConfigDataAsset.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Utilities/KzLog.h"
+
+UParryAbility::UParryAbility()
+{
+	ConfigureDefensiveAbility(CombatGameplayTags::Ability_Parry, CombatGameplayTags::State_Parrying);
+}
+
+bool UParryAbility::CanActivateAbility(const FGameplayAbilitySpecHandle AbilitySpecHandle, const FGameplayAbilityActorInfo* AbilityActorInfo, const FGameplayTagContainer* SourceTagContainer, const FGameplayTagContainer* TargetTagContainer, FGameplayTagContainer* OptionalRelevantTagContainer) const
+{
+	if (!Super::CanActivateAbility(AbilitySpecHandle, AbilityActorInfo, SourceTagContainer, TargetTagContainer, OptionalRelevantTagContainer))
+	{
+		return false;
+	}
+
+	return IsMovementEnabled(AbilityActorInfo);
+}
+
+void UParryAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpecHandle, const FGameplayAbilityActorInfo* AbilityActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData*)
+{
+	const UHeroConfigDataAsset* ConfigDataAsset = GetHeroConfigDataAsset();
+	UCharacterMovementComponent* Movement = Cast<UCharacterMovementComponent>(AbilityActorInfo->MovementComponent.Get());
+
+	if (!ConfigDataAsset || !Movement)
+	{
+		EndAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo, true, true);
+
+		return;
+	}
+
+	const float ParryWindow = ConfigDataAsset->GetParryWindow();
+
+	if (!CommitAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo))
+	{
+		EndAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo, true, true);
+
+		return;
+	}
+
+	SetCanBeCanceled(false);
+
+	// Discard movement input queued earlier in the same frame.
+	Movement->ConsumeInputVector();
+	Movement->StopMovementImmediately();
+
+	OpenWindow(CombatGameplayTags::State_ParryWindow, CombatGameplayTags::Event_Parry_Success, ParryWindow);
+}
+
+void UParryAbility::HandleWindowExpired()
+{
+	K2_EndAbility();
+}
+
+void UParryAbility::HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroConfigDataAsset& ConfigDataAsset)
+{
+	ChargeUltimate(ConfigDataAsset.GetParryCharge(), ConfigDataAsset.GetMaxUltimateCharge());
+
+	KzLog::LogInfo(TEXT("Parry success - Target=%s, Attacker=%s, AttackPower=%.2f"), *GetNameSafe(EventData.Target.Get()), *GetNameSafe(EventData.Instigator.Get()), EventData.EventMagnitude);
+}

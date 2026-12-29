@@ -4,14 +4,11 @@
 #include "Character/Hero/HeroCharacter.h"
 #include "Combat/Tags/CombatGameplayTags.h"
 #include "Data/DataAssets/Config/HeroConfigDataAsset.h"
+#include "Utilities/KzLog.h"
 
 UDodgeAbility::UDodgeAbility()
 {
-	SetAssetTags(FGameplayTagContainer(CombatGameplayTags::Ability_Dodge));
-
-	ActivationOwnedTags.AddTag(CombatGameplayTags::State_Dodging);
-	ActivationOwnedTags.AddTag(CombatGameplayTags::Block_Move);
-	ActivationBlockedTags.AddTag(CombatGameplayTags::State_Dodging);
+	ConfigureDefensiveAbility(CombatGameplayTags::Ability_Dodge, CombatGameplayTags::State_Dodging);
 }
 
 bool UDodgeAbility::CanActivateAbility(const FGameplayAbilitySpecHandle AbilitySpecHandle, const FGameplayAbilityActorInfo* AbilityActorInfo, const FGameplayTagContainer* SourceTagContainer, const FGameplayTagContainer* TargetTagContainer, FGameplayTagContainer* OptionalRelevantTagContainer) const
@@ -27,17 +24,18 @@ bool UDodgeAbility::CanActivateAbility(const FGameplayAbilitySpecHandle AbilityS
 void UDodgeAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpecHandle, const FGameplayAbilityActorInfo* AbilityActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData*)
 {
 	const AHeroCharacter* HeroCharacter = GetHeroCharacter();
-	const UHeroConfigDataAsset* ConfigDataAsset = GetHeroConfigDataAsset();
+	const UHeroConfigDataAsset* ConfigDataAsset = HeroCharacter ? HeroCharacter->GetCurrentConfigDataAsset() : nullptr;
 
-	if (!HeroCharacter || !ConfigDataAsset)
+	if (!ConfigDataAsset)
 	{
 		EndAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo, true, true);
 
 		return;
 	}
 
-	const float Duration = ConfigDataAsset->GetDodgeDuration();
 	const float Distance = ConfigDataAsset->GetDodgeDistance();
+	const float Duration = ConfigDataAsset->GetDodgeDuration();
+	const float PerfectDodgeWindow = ConfigDataAsset->GetPerfectDodgeWindow();
 
 	if (!CommitAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo))
 	{
@@ -46,7 +44,15 @@ void UDodgeAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpec
 		return;
 	}
 
+	OpenWindow(CombatGameplayTags::State_PerfectDodgeWindow, CombatGameplayTags::Event_Dodge_Perfect, FMath::Min(PerfectDodgeWindow, Duration));
 	StartDodge(GetDodgeDirection(*HeroCharacter), Distance, Duration);
+}
+
+void UDodgeAbility::HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroConfigDataAsset& ConfigDataAsset)
+{
+	ChargeUltimate(ConfigDataAsset.GetPerfectDodgeCharge(), ConfigDataAsset.GetMaxUltimateCharge());
+
+	KzLog::LogInfo(TEXT("Perfect dodge - Target=%s, Attacker=%s, AttackPower=%.2f"), *GetNameSafe(EventData.Target.Get()), *GetNameSafe(EventData.Instigator.Get()), EventData.EventMagnitude);
 }
 
 FVector UDodgeAbility::GetDodgeDirection(const AHeroCharacter& HeroCharacter)
