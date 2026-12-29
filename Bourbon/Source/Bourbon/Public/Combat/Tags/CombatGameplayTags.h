@@ -1,0 +1,12 @@
+#pragma once
+
+#include "NativeGameplayTags.h"
+
+namespace CombatGameplayTags
+{
+	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Dodge);
+	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Dodge);
+	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dodging);
+	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Block_Move);
+	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Dodge);
+}

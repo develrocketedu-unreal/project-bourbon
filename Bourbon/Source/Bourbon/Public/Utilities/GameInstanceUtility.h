@@ -25,8 +25,7 @@ namespace GameInstanceUtility
 	UProjectGameInstance* GetProjectGameInstance(UWorld* World, const bool ShowLog = true, const std::source_location& Location = std::source_location::current());
 	const UProjectGameInstance* GetProjectGameInstance(const UWorld* World, const bool ShowLog = true, const std::source_location& Location = std::source_location::current());
 
-	bool IsDrawBasicAttackDebug(const UWorld* World);
-
+	const UConfigRegistryDataAsset* GetConfigRegistryDataAsset(const UWorld* World, const bool ShowLog = true, const std::source_location& Location = std::source_location::current());
 }
 
 template <typename TController>

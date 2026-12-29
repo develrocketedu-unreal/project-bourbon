@@ -12,6 +12,7 @@ public class Bourbon : ModuleRules
 
 		PublicDependencyModuleNames.AddRange([
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Niagara", "UMG",
+			"GameplayAbilities", "GameplayTags", "GameplayTasks",
 			"ModelViewViewModel",
 			"BBProto", "BBTweak",
 			// MassEntity

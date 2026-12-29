@@ -6,6 +6,7 @@
 #include "Data/DataAssets/WidgetRegistryDataAsset.h"
 #include "ProjectGameInstance.generated.h"
 
+class UConfigRegistryDataAsset;
 class UUserWidget;
 class UWidgetRegistryDataAsset;
 
@@ -19,6 +20,7 @@ public:
 	TSubclassOf<UUserWidget> GetLoadingWidgetClass() const { return LoadingWidgetClass; }
 
 	const TArray<FWidgetRegistryEntry>& GetWidgetArray() const;
+	const UConfigRegistryDataAsset* GetConfigRegistryDataAsset() const { return ConfigRegistryDataAsset; }
 	/*--------------------------------------*/
 
 private:
@@ -31,5 +33,8 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category="DataAsset")
 	TObjectPtr<UWidgetRegistryDataAsset> WidgetRegistryDataAsset = {};
+
+	UPROPERTY(EditDefaultsOnly, Category="DataAsset")
+	TObjectPtr<UConfigRegistryDataAsset> ConfigRegistryDataAsset;
 	/*--------------------------------------*/
 };
