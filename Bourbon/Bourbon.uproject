@@ -20,10 +20,6 @@
 	],
 	"Plugins": [
 		{
-			"Name": "BBTweak",
-			"Enabled": true
-		},
-		{
 			"Name": "BBProto",
 			"Enabled": true
 		},

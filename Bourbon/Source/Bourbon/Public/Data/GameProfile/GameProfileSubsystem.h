@@ -2,7 +2,6 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
-#include "Data/Tweak/UserTweak.h"
 #include "GameProfileSubsystem.generated.h"
 
 class UGameProfile;
@@ -18,10 +17,6 @@ public:
 	bool HasStoredProfile() const;
 
 	FGuid GetPlayerId() const;
-
-#if !UE_BUILD_SHIPPING
-	void ApplyTweak(const FUserTweak* UserTweak) const;
-#endif
 
 private:
 	static bool TrySave(UGameProfile* Profile);

@@ -80,10 +80,3 @@ FGuid UGameProfileSubsystem::GetPlayerId() const
 {
 	return CurrentProfile ? CurrentProfile->GetPlayerId() : FGuid();
 }
-
-#if !UE_BUILD_SHIPPING
-void UGameProfileSubsystem::ApplyTweak(const FUserTweak* UserTweak) const
-{
-	CurrentProfile->ApplyTweak(UserTweak);
-}
-#endif

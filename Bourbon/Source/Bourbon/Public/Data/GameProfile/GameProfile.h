@@ -4,8 +4,6 @@
 #include "GameFramework/SaveGame.h"
 #include "GameProfile.generated.h"
 
-struct FUserTweak;
-
 UCLASS(NotBlueprintable, NotBlueprintType)
 class BOURBON_API UGameProfile final : public USaveGame
 {
@@ -18,10 +16,6 @@ public:
 
 #if WITH_EDITOR
 	void SetPlayerId(const FGuid& InPlayerId) { PlayerId = InPlayerId; }
-#endif
-
-#if !UE_BUILD_SHIPPING
-	void ApplyTweak(const FUserTweak* UserTweak);
 #endif
 
 private:
