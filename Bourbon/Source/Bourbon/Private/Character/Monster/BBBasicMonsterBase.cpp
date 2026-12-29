@@ -1,5 +1,6 @@
 #include "Character/Monster/BBBasicMonsterBase.h"
 
+#include "Bourbon/Generated/Proto/BBMonsterStatsProto.h"
 #include "Character/Monster/BBMonsterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -36,6 +37,26 @@ ABBBasicMonsterBase::ABBBasicMonsterBase()
 UPawnMovementComponent* ABBBasicMonsterBase::GetMovementComponent() const
 {
 	return MonsterMovement;
+}
+
+// 유효한 일반 몬스터 행만 받아 스폰 시점의 설정을 개체에 복사한다.
+bool ABBBasicMonsterBase::TryApplySpawnData(const FBBMonsterStatsProto& Stats)
+{
+	// 플레이 중인 몬스터의 체력과 이동 상태가 덮어써지지 않도록 한다.
+	if (HasActorBegunPlay() || !IsValid(MonsterMovement)) return false;
+	if (!FMath::IsFinite(Stats.GetMaxHealth()) || Stats.GetMaxHealth() < 1.0f)
+		return false;
+	if (!FMath::IsFinite(Stats.GetAttackPower()) || Stats.GetAttackPower() < 0.0f)
+		return false;
+	if (Stats.GetDropExperience() < 0) return false;
+	if (!MonsterMovement->TryApplyMovementData(Stats))
+		return false;
+
+	// 이동 설정도 유효할 때만 전투 값을 확정하고 현재 체력은 BeginPlay에서 초기화한다.
+	MaxHealth = Stats.GetMaxHealth();
+	AttackPower = Stats.GetAttackPower();
+	DropExperience = Stats.GetDropExperience();
+	return true;
 }
 
 // 블루프린트 외형의 충돌과 개체별 전투 상태를 초기화한다.

@@ -1,12 +1,31 @@
 #include "Character/Monster/BBMonsterMovementComponent.h"
 
+#include "Bourbon/Generated/Proto/BBMonsterStatsProto.h"
 #include "Character/Monster/BBBasicMonsterBase.h"
-#include "Character/Monster/BBMonsterAttackSlotSubsystem.h"
-#include "Character/Monster/BBMonsterSpatialGridSubsystem.h"
+#include "Character/Monster/BBMonsterCrowdCombatSubsystem.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+
+// 몬스터 스탯에 있는 추적과 돌진 설정만 검증한 뒤 한 번에 적용한다.
+bool UBBMonsterMovementComponent::TryApplyMovementData(const FBBMonsterStatsProto& Stats)
+{
+	if (HasBegunPlay()) return false;
+
+	// 0으로 추적이나 돌진을 끌 수 있으므로 음수와 유한하지 않은 값만 거부한다.
+	for (const float Value : {Stats.GetMoveSpeed(), Stats.GetStopDistance(), Stats.GetChargeSpeed(), Stats.GetChargeDistance()})
+	{
+		if (!FMath::IsFinite(Value) || Value < 0.0f) return false;
+	}
+
+	// 정지 오차, 이격, 포위 예약과 낙하는 이동 컴포넌트의 공통 설정을 유지한다.
+	MoveSpeed = Stats.GetMoveSpeed();
+	StopDistance = Stats.GetStopDistance();
+	ChargeSpeed = Stats.GetChargeSpeed();
+	ChargeDistance = Stats.GetChargeDistance();
+	return true;
+}
 
 // 수직 이동을 허용하고 추적을 담당하는 몬스터만 격자에 등록한다.
 void UBBMonsterMovementComponent::BeginPlay()
@@ -19,24 +38,23 @@ void UBBMonsterMovementComponent::BeginPlay()
 	if (!IsValid(Monster) || !Monster->HasAuthority())
 		return;
 
-	// 같은 월드에 속한 모든 몬스터가 하나의 예약 목록을 공유한다.
-	AttackSlots = GetWorld()->GetSubsystem<UBBMonsterAttackSlotSubsystem>();
-	if (UBBMonsterSpatialGridSubsystem* Grid = GetWorld()->GetSubsystem<UBBMonsterSpatialGridSubsystem>())
+	// 같은 월드에서 근처 몬스터 조회와 공격 자리 예약을 함께 처리한다.
+	if (UBBMonsterCrowdCombatSubsystem* Combat = GetWorld()->GetSubsystem<UBBMonsterCrowdCombatSubsystem>())
 	{
-		SpatialGrid = Grid;
-		Grid->RegisterMonster(Monster);
+		CrowdCombat = Combat;
+		Combat->RegisterMonster(Monster);
 	}
 }
 
 // 레벨에서 제거된 몬스터가 주변 검색에 남거나 재진입 시 돌진을 이어가지 않게 한다.
 void UBBMonsterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	ReleaseAttackSlot();
-	AttackSlots.Reset();
-	if (UBBMonsterSpatialGridSubsystem* Grid = SpatialGrid.Get())
-		Grid->UnregisterMonster(Cast<ABBBasicMonsterBase>(GetOwner()));
+	// 등록 해제 시 월드의 예약도 반환되므로 컴포넌트에는 로컬 상태만 정리한다.
+	if (UBBMonsterCrowdCombatSubsystem* Combat = CrowdCombat.Get())
+		Combat->UnregisterMonster(Cast<ABBBasicMonsterBase>(GetOwner()));
 
-	SpatialGrid.Reset();
+	CrowdCombat.Reset();
+	ResetAttackSlotState();
 	RemainingChargeDistance = 0.0;
 	StopMovementImmediately();
 	Super::EndPlay(EndPlayReason);
@@ -94,8 +112,8 @@ void UBBMonsterMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		return;
 
 	UpdateComponentVelocity();
-	if (UBBMonsterSpatialGridSubsystem* Grid = SpatialGrid.Get())
-		Grid->UpdateMonsterCell(Monster);
+	if (UBBMonsterCrowdCombatSubsystem* Combat = CrowdCombat.Get())
+		Combat->UpdateMonsterCell(Monster);
 }
 
 // 공격 시점의 목표 위치를 향해 수평 돌진을 시작한다.
@@ -171,10 +189,16 @@ void UBBMonsterMovementComponent::ReleaseAttackSlot()
 {
 	if (ReservedSlotIndex != INDEX_NONE)
 	{
-		if (UBBMonsterAttackSlotSubsystem* Slots = AttackSlots.Get())
-			Slots->ReleaseSlot(Cast<ABBBasicMonsterBase>(GetOwner()));
+		if (UBBMonsterCrowdCombatSubsystem* Combat = CrowdCombat.Get())
+			Combat->ReleaseSlot(Cast<ABBBasicMonsterBase>(GetOwner()));
 	}
 
+	ResetAttackSlotState();
+}
+
+// 자리 반환이나 등록 해제 후 이 컴포넌트에 남은 예약 정보를 비운다.
+void UBBMonsterMovementComponent::ResetAttackSlotState()
+{
 	SlotTarget.Reset();
 	ReservedSlotIndex = INDEX_NONE;
 	BlockedSlotIndex = INDEX_NONE;
@@ -186,8 +210,8 @@ void UBBMonsterMovementComponent::ReleaseAttackSlot()
 // 빈자리를 선점하고, 장시간 접근하지 못한 자리는 다른 몬스터에게 양보한다.
 bool UBBMonsterMovementComponent::TryGetAttackSlot(APawn* PlayerPawn, const FVector& FromPlayer, double Radius, float DeltaTime, FVector& OutSlotDirection)
 {
-	UBBMonsterAttackSlotSubsystem* Slots = AttackSlots.Get();
-	if (!Slots) return false;
+	UBBMonsterCrowdCombatSubsystem* Combat = CrowdCombat.Get();
+	if (!Combat) return false;
 
 	// 플레이어가 교체되면 이전 대기 시간을 무시하고 즉시 새로 예약한다.
 	if (SlotTarget.Get() != PlayerPawn)
@@ -202,7 +226,7 @@ bool UBBMonsterMovementComponent::TryGetAttackSlot(APawn* PlayerPawn, const FVec
 
 	const float RetryDelay = FMath::IsFinite(SlotRetryInterval) ? FMath::Max(0.05f, SlotRetryInterval) : 0.25f;
 	int32 NewSlotIndex = INDEX_NONE;
-	if (!Slots->TryReserveSlot(Cast<ABBBasicMonsterBase>(PawnOwner), PlayerPawn, BlockedSlotIndex, NewSlotIndex, OutSlotDirection))
+	if (!Combat->TryReserveSlot(Cast<ABBBasicMonsterBase>(PawnOwner), PlayerPawn, BlockedSlotIndex, NewSlotIndex, OutSlotDirection))
 	{
 		// 대체 위치가 없으면 다음 검색에서는 이전 자리도 다시 허용한다.
 		ReservedSlotIndex = INDEX_NONE;
@@ -226,7 +250,7 @@ bool UBBMonsterMovementComponent::TryGetAttackSlot(APawn* PlayerPawn, const FVec
 	if (SlotStallElapsed >= StallLimit)
 	{
 		// 막힌 자리를 즉시 재선점하지 않도록 한 번은 다른 방향을 찾는다.
-		Slots->ReleaseSlot(Cast<ABBBasicMonsterBase>(PawnOwner));
+		Combat->ReleaseSlot(Cast<ABBBasicMonsterBase>(PawnOwner));
 		BlockedSlotIndex = ReservedSlotIndex;
 		ReservedSlotIndex = INDEX_NONE;
 		SlotRetryRemaining = RetryDelay;
@@ -289,13 +313,13 @@ void UBBMonsterMovementComponent::MoveTowardsPlayer(float DeltaTime)
 		Facing = (-FromPlayer).GetSafeNormal2D(UE_SMALL_NUMBER, Facing);
 		const double TargetDistance = FMath::IsFinite(StopDistance) ? FMath::Max(StopDistance, 0.0f) : 0.0;
 		const double Tolerance = FMath::IsFinite(StopDistanceTolerance) ? FMath::Clamp<double>(StopDistanceTolerance, 0.0, TargetDistance) : 0.0;
-		const double Spacing = FMath::IsFinite(SeparationDistance) ? FMath::Clamp(SeparationDistance, 0.0f, UBBMonsterSpatialGridSubsystem::MaxSearchRadius) : 0.0;
+		const double Spacing = FMath::IsFinite(SeparationDistance) ? FMath::Clamp(SeparationDistance, 0.0f, UBBMonsterCrowdCombatSubsystem::MaxSearchRadius) : 0.0;
 		const double WaitRadius = FMath::Max<double>(TargetDistance + Spacing, FMath::IsFinite(WaitingDistance) ? WaitingDistance : 0.0f);
 		const double ReserveRadius = FMath::Max<double>(WaitRadius + Tolerance, FMath::IsFinite(ReservationDistance) ? ReservationDistance : 0.0f);
 
 		// 경계에서 플레이어가 조금 움직일 때마다 예약과 반환이 반복되지 않도록 여유를 둔다.
 		const double Range = ReserveRadius + (ReservedSlotIndex != INDEX_NONE ? Tolerance : 0.0);
-		const bool bInRange = bUseAttackSlots && AttackSlots.IsValid() && TargetDistance > 0.0 && Distance <= Range;
+		const bool bInRange = bUseAttackSlots && CrowdCombat.IsValid() && TargetDistance > 0.0 && Distance <= Range;
 		if (!bInRange)
 			ReleaseAttackSlot();
 
@@ -342,18 +366,18 @@ void UBBMonsterMovementComponent::MoveTowardsPlayer(float DeltaTime)
 // 주변 셀의 몬스터와 간격을 유지하도록 수평 이동량을 조정한다.
 FVector UBBMonsterMovementComponent::AdjustForNearbyMonsters(const FVector& DesiredStep, double MaxStep)
 {
-	UBBMonsterSpatialGridSubsystem* Grid = SpatialGrid.Get();
-	if (!Grid || !FMath::IsFinite(SeparationStrength) || SeparationStrength <= 0.0f)
+	const UBBMonsterCrowdCombatSubsystem* Combat = CrowdCombat.Get();
+	if (!Combat || !FMath::IsFinite(SeparationStrength) || SeparationStrength <= 0.0f)
 		return DesiredStep;
 	if (!FMath::IsFinite(SeparationDistance) || SeparationDistance <= 0.0f || !FMath::IsFinite(SearchRadius))
 		return DesiredStep;
 
 	// 한 프레임 이동 후 이격 거리 안으로 들어올 수 있는 이웃까지 조회한다.
-	const float Spacing = FMath::Min(SeparationDistance, UBBMonsterSpatialGridSubsystem::MaxSearchRadius);
+	const float Spacing = FMath::Min(SeparationDistance, UBBMonsterCrowdCombatSubsystem::MaxSearchRadius);
 	const double RequiredRadius = FMath::Max<double>(SearchRadius, Spacing + MaxStep);
-	const float QueryRadius = static_cast<float>(FMath::Min<double>(RequiredRadius, UBBMonsterSpatialGridSubsystem::MaxSearchRadius));
+	const float QueryRadius = static_cast<float>(FMath::Min<double>(RequiredRadius, UBBMonsterCrowdCombatSubsystem::MaxSearchRadius));
 	const ABBBasicMonsterBase* Monster = Cast<ABBBasicMonsterBase>(PawnOwner);
-	Grid->GetNearbyMonsters(Monster, QueryRadius, NearbyMonsters);
+	Combat->GetNearbyMonsters(Monster, QueryRadius, NearbyMonsters);
 	const FVector Location = UpdatedComponent->GetComponentLocation();
 	FVector Step = DesiredStep;
 	FVector Separation = FVector::ZeroVector;
