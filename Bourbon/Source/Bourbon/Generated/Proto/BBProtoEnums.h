@@ -11,3 +11,13 @@ enum class EConfirmationType : uint8
 	NewGameOverwrite = 1,
 };
 
+UENUM(BlueprintType)
+enum class EBBMonsterType : uint8
+{
+	None = 0,
+	Melee = 1,
+	Ranged = 2,
+	Charge = 3,
+	Boss = 4,
+};
+

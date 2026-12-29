@@ -2,15 +2,17 @@
 #pragma once
 
 #include "BBProto.h"
+#include "BBProtoEnums.h"
 #include "BBMonsterStatsProto.generated.h"
 
 
-USTRUCT(meta=(BBSchema="8115a34e83012823c10ffc35a85b823f"), BlueprintType)
+USTRUCT(meta=(BBSchema="d9ee813e4d5df3391fe132c07822a621"), BlueprintType)
 struct BOURBON_API FBBMonsterStatsProto : public FBBProto
 {
 	GENERATED_BODY()
 
 public:
+	EBBMonsterType GetMonsterType() const { return MonsterType; }
 	float GetMaxHealth() const { return MaxHealth; }
 	float GetAttackPower() const { return AttackPower; }
 	int32 GetDropExperience() const { return DropExperience; }
@@ -20,6 +22,10 @@ public:
 	float GetChargeDistance() const { return ChargeDistance; }
 
 private:
+	/** 몬스터 종류 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto", meta = (AllowPrivateAccess = "true"))
+	EBBMonsterType MonsterType{};
+
 	/** 최대 체력 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto", meta = (AllowPrivateAccess = "true"))
 	float MaxHealth{};
