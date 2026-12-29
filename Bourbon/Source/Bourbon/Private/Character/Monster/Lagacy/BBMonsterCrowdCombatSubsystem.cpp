@@ -1,12 +1,34 @@
-#include "Character/Monster/BBMonsterCrowdCombatSubsystem.h"
+#include "Character/Monster/Lagacy/BBMonsterCrowdCombatSubsystem.h"
 
-#include "Character/Monster/BBBasicMonsterBase.h"
+#include "Character/Monster/Lagacy/BBBasicMonsterBase.h"
+#include "ConvexVolume.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "GameFramework/PawnMovementComponent.h"
+#include "SceneView.h"
+#include "Slate/SceneViewport.h"
+
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+#include "Character/Monster/Lagacy/BBMonsterLODDebugCamera.h"
+#include "Debug/DebugDrawService.h"
+#include "HAL/IConsoleManager.h"
+#endif
 
 // 월드에서 사용할 셀 크기와 플레이어 주위의 공격 자리 방향을 확정한다.
 void UBBMonsterCrowdCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+	// 여러 PIE 월드가 열려도 콘솔 명령은 한 번만 등록한다.
+	static FAutoConsoleCommandWithWorldAndArgs CameraCommand(TEXT("bb.MonsterLOD.Camera"), TEXT("Toggle the monster LOD view. 0 = off, 1 = on, 1.25 to 6 = view scale."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&UBBMonsterCrowdCombatSubsystem::ConfigureDebugCamera));
+#endif
+
+	// 이동 틱이 뜸한 몬스터도 최신 카메라로 매 프레임 복귀를 판정한다.
+	if (GetWorld()->IsGameWorld())
+		FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &UBBMonsterCrowdCombatSubsystem::UpdateMonsterLOD);
 
 	// 설정을 다시 읽더라도 이미 등록된 셀과 새로 계산하는 셀의 기준을 일치시킨다.
 	if (FMath::IsFinite(CellSize))
@@ -19,6 +41,107 @@ void UBBMonsterCrowdCombatSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	{
 		FVector& Direction = Slots[Index].Direction;
 		FMath::SinCos(&Direction.Y, &Direction.X, AngleStep * Index);
+	}
+}
+
+// 월드가 종료되면 카메라 갱신 후 실행하던 시야 판정을 해제한다.
+void UBBMonsterCrowdCombatSubsystem::Deinitialize()
+{
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+	DisableDebugCamera();
+#endif
+
+	FWorldDelegates::OnWorldPostActorTick.RemoveAll(this);
+	Super::Deinitialize();
+}
+
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+// 명령을 실행한 게임 월드에서만 디버그 카메라를 켜거나 배율을 변경한다.
+void UBBMonsterCrowdCombatSubsystem::ConfigureDebugCamera(const TArray<FString>& Args, UWorld* World)
+{
+	if (!World || !World->IsGameWorld() || World->IsNetMode(NM_DedicatedServer))
+		return;
+	UBBMonsterCrowdCombatSubsystem* Crowd = World->GetSubsystem<UBBMonsterCrowdCombatSubsystem>();
+	if (!Crowd) return;
+
+	// 인자가 없으면 단축키로 전환하고, 명시한 배율은 현재 카메라에 바로 적용한다.
+	float Scale = Crowd->DebugCamera ? 0.0f : 1.0f;
+	if (!Args.IsEmpty() && (Args.Num() != 1 || !LexTryParseString(Scale, *Args[0]) || !FMath::IsFinite(Scale) || Scale < 0.0f))
+		return;
+	Crowd->DisableDebugCamera();
+	if (Scale == 0.0f) return;
+
+	// 렌더 뷰만 넓혀 실제 플레이 카메라와 몬스터의 추적 대상을 유지한다.
+	Scale = Scale == 1.0f ? 3.0f : FMath::Clamp(Scale, 1.25f, 6.0f);
+	Crowd->DebugCamera = FSceneViewExtensions::NewExtension<FBBMonsterLODDebugCamera>(World, Scale);
+	Crowd->DebugDrawHandle = UDebugDrawService::Register(TEXT("Game"), FDebugDrawDelegate::CreateSP(Crowd->DebugCamera.ToSharedRef(), &FBBMonsterLODDebugCamera::DrawOverlay));
+}
+
+// 이전 프레임의 렌더 뷰와 디버그 표시를 함께 해제한다.
+void UBBMonsterCrowdCombatSubsystem::DisableDebugCamera()
+{
+	if (!DebugCamera) return;
+	DebugCamera->Deactivate();
+	UDebugDrawService::Unregister(DebugDrawHandle);
+	DebugDrawHandle.Reset();
+	DebugCamera.Reset();
+}
+#endif
+
+// 모든 로컬 카메라의 시야에서 벗어난 몬스터의 표시와 이동 주기를 조정한다.
+void UBBMonsterCrowdCombatSubsystem::UpdateMonsterLOD(UWorld* TickedWorld, ELevelTick TickType, float DeltaSeconds)
+{
+	// 전역 델리게이트가 전달하는 다른 PIE 월드와 카메라가 없는 전용 서버는 제외한다.
+	if (TickedWorld != GetWorld() || TickedWorld->IsNetMode(NM_DedicatedServer))
+		return;
+
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+	// 마지막 몬스터가 회수된 프레임에도 이전 위치 표시를 지운다.
+	if (DebugCamera)
+		DebugCamera->ResetMarkers();
+#endif
+	if (CellByMonster.IsEmpty()) return;
+
+	// 화면 분할과 종횡비를 반영한 시야를 플레이어마다 한 번만 계산한다.
+	TArray<FConvexVolume, TInlineAllocator<1>> Views;
+	if (const UGameInstance* GameInstance = TickedWorld->GetGameInstance())
+	{
+		for (const ULocalPlayer* Player : GameInstance->GetLocalPlayers())
+		{
+			FSceneViewProjectionData Projection;
+			if (!IsValid(Player) || !Player->ViewportClient || !Player->GetProjectionData(Player->ViewportClient->Viewport, Projection) || !Projection.IsValidViewRectangle())
+			{
+				// 화면 전환 중 어느 한 카메라라도 준비되지 않았으면 모두 정상 상태로 복원한다.
+				Views.Reset();
+				break;
+			}
+			GetViewFrustumBounds(Views.AddDefaulted_GetRef(), Projection.ComputeViewProjectionMatrix(), true);
+		}
+	}
+
+	// 이미 격자에 등록된 개체만 순회해 풀 대기 중인 몬스터는 제외한다.
+	for (const auto& Entry : CellByMonster)
+	{
+		ABBBasicMonsterBase* Monster = Entry.Key.ResolveObjectPtr();
+		if (!IsValid(Monster)) continue;
+
+		// 중심이 화면 밖이어도 캡슐이나 메시 일부가 보이면 원래 주기로 갱신한다.
+		bool bOffscreen = false;
+		if (!Views.IsEmpty())
+		{
+			const FBox Bounds = Monster->GetMonsterLODBounds();
+			const auto IntersectsMonster = [&Bounds](const FConvexVolume& View)
+			{
+				return View.IntersectBox(Bounds.GetCenter(), Bounds.GetExtent());
+			};
+			bOffscreen = Bounds.IsValid && !Views.ContainsByPredicate(IntersectsMonster);
+		}
+		Monster->ApplyCameraLOD(bOffscreen);
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+		// 실제 LOD 적용 직후에만 메시 상태를 수집해 관찰용 카메라와 판정 기준을 분리한다.
+		if (DebugCamera)
+			DebugCamera->RecordMonster(*Monster, bOffscreen);
+#endif
 	}
 }
 

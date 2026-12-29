@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Character/Monster/BBBasicMonsterBase.h"
+#include "Character/Monster/Lagacy/BBBasicMonsterBase.h"
 #include "BBMeleeMonster.generated.h"
 
 class UPrimitiveComponent;
