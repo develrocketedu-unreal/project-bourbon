@@ -14,10 +14,15 @@ public class Bourbon : ModuleRules
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Niagara", "UMG",
 			"ModelViewViewModel",
 			"BBProto", "BBTweak",
+			// MassEntity
+			"MassCore", "MassEntity", "MassSpawner",
 		]);
 
 		PrivateDependencyModuleNames.AddRange([
 			"MoviePlayer", "Slate", "SlateCore", "NavigationSystem",
+			// MassEntity
+			"MassCommon", "MassMovement", "MassNavigation",
+			"MassRepresentation", "MassActors", "MassLOD",
 		]);
 	}
 }
