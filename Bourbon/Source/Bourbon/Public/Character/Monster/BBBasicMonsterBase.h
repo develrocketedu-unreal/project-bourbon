@@ -1,0 +1,50 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "BBBasicMonsterBase.generated.h"
+
+class UBBMonsterMovementComponent;
+class UCapsuleComponent;
+class USkeletalMeshComponent;
+
+UCLASS(Blueprintable)
+class BOURBON_API ABBBasicMonsterBase : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	// 일반 몬스터의 충돌체와 외형, 추적 이동 컴포넌트를 구성한다.
+	ABBBasicMonsterBase();
+
+	// Pawn의 이동 상태를 조회할 때 전용 이동 컴포넌트를 반환한다.
+	virtual UPawnMovementComponent* GetMovementComponent() const override;
+
+protected:
+	// 에디터에서 지정한 능력치를 검증하고 개체별 전투 상태를 초기화한다.
+	virtual void BeginPlay() override;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Components")
+	TObjectPtr<UCapsuleComponent> CollisionCapsule;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Components")
+	TObjectPtr<USkeletalMeshComponent> MonsterMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Components")
+	TObjectPtr<UBBMonsterMovementComponent> MonsterMovement;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Monster|Stats", meta = (ClampMin = "1.0"))
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Monster|Stats", meta = (ClampMin = "0.0"))
+	float AttackPower = 10.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Monster|Reward", meta = (ClampMin = "0"))
+	int32 DropExperience = 1;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category = "Monster|State")
+	float CurrentHealth = 0.0f;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category = "Monster|State")
+	bool bHasAttackTicket = false;
+};
