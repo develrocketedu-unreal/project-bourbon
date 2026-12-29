@@ -5,7 +5,8 @@
 #include "BBMonsterMovementComponent.generated.h"
 
 class ABBBasicMonsterBase;
-class UBBMonsterSpatialGridSubsystem;
+class UBBMonsterCrowdCombatSubsystem;
+struct FBBMonsterStatsProto;
 
 UCLASS()
 class BOURBON_API UBBMonsterMovementComponent : public UPawnMovementComponent
@@ -13,6 +14,9 @@ class BOURBON_API UBBMonsterMovementComponent : public UPawnMovementComponent
 	GENERATED_BODY()
 
 public:
+	// 스폰 시 몬스터마다 달라지는 이동과 돌진 값만 적용한다.
+	bool TryApplyMovementData(const FBBMonsterStatsProto& Stats);
+
 	// 현재 이동 상태에 맞는 수평 최대 속도를 반환한다.
 	virtual float GetMaxSpeed() const override;
 
@@ -25,11 +29,14 @@ public:
 	// 현재 돌진 중인지 반환한다.
 	bool IsCharging() const;
 
+	// 이동이 중단되면 다른 몬스터가 빈자리에 진입할 수 있도록 한다.
+	virtual void Deactivate() override;
+
 protected:
-	// 이동을 담당하는 월드의 격자에 몬스터를 등록한다.
+	// 월드의 군중 전투 서브시스템에 몬스터를 등록한다.
 	virtual void BeginPlay() override;
 
-	// 몬스터가 월드에서 사라질 때 격자 등록과 이동 상태를 정리한다.
+	// 몬스터가 월드에서 사라질 때 격자 등록과 공격 자리, 이동 상태를 정리한다.
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
@@ -52,6 +59,27 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Separation", meta = (ClampMin = "0.0"))
 	float SeparationStrength = 1.5f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Surround")
+	bool bUseAttackSlots = true;
+
+	// 멀리서 접근하는 몬스터가 먼저 자리를 차지하지 않도록 예약 범위를 제한한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Surround", meta = (ClampMin = "0.0", ForceUnits = "cm"))
+	float ReservationDistance = 350.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Surround", meta = (ClampMin = "0.0", ForceUnits = "cm"))
+	float WaitingDistance = 180.0f;
+
+	// 벽이나 군집에 막혀 이 시간 동안 가까워지지 않으면 다른 자리로 재시도한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Surround", meta = (ClampMin = "0.1", ForceUnits = "s"))
+	float SlotStallTime = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Surround", meta = (ClampMin = "0.05", ForceUnits = "s"))
+	float SlotRetryInterval = 0.25f;
+
+	// 위치 예약은 공격 티켓과 별개이며 미예약 상태는 INDEX_NONE이다.
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category = "Monster|Surround")
+	int32 ReservedSlotIndex = INDEX_NONE;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Charge", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
 	float ChargeSpeed = 1200.0f;
 
@@ -68,6 +96,18 @@ private:
 	// 플레이어와의 거리를 유지하면서 주변 몬스터 사이로 이동한다.
 	void MoveTowardsPlayer(float DeltaTime);
 
+	// 기존 예약을 유지하거나 가까운 빈자리를 찾아 플레이어 기준 방향을 반환한다.
+	bool TryGetAttackSlot(APawn* PlayerPawn, const FVector& FromPlayer, double Radius, float DeltaTime, FVector& OutSlotDirection);
+
+	// 현재 자리를 반환하고 이전 대상에 대한 대기와 우회 상태를 초기화한다.
+	void ReleaseAttackSlot();
+
+	// 자리 반환이나 등록 해제 후 이 컴포넌트에 남은 예약 정보를 비운다.
+	void ResetAttackSlotState();
+
+	// 플레이어와 앞줄 몬스터를 돌아 예약 위치에 접근할 수평 이동량을 구한다.
+	FVector CalculateSlotStep(const FVector& FromPlayer, const FVector& SlotDirection, double Radius, double Spacing, double MaxStep) const;
+
 	// 주변 셀의 몬스터와 간격을 유지하도록 수평 이동량을 조정한다.
 	FVector AdjustForNearbyMonsters(const FVector& DesiredStep, double MaxStep);
 
@@ -80,7 +120,14 @@ private:
 	FVector ChargeDirection = FVector::ZeroVector;
 	double RemainingChargeDistance = 0.0;
 
-	// 격자는 월드가 소유하고 근처 몬스터 목록은 한 번의 이격 계산 동안만 사용한다.
-	TWeakObjectPtr<UBBMonsterSpatialGridSubsystem> SpatialGrid;
+	// 같은 월드의 격자와 공격 자리를 하나의 서브시스템에서 조회한다.
+	TWeakObjectPtr<UBBMonsterCrowdCombatSubsystem> CrowdCombat;
+	TWeakObjectPtr<APawn> SlotTarget;
+	int32 BlockedSlotIndex = INDEX_NONE;
+	float SlotRetryRemaining = 0.0f;
+	float SlotStallElapsed = 0.0f;
+	double PreviousSlotDistance = 0.0;
+
+	// 근처 몬스터 목록은 한 번의 이격 계산 동안만 사용한다.
 	TArray<ABBBasicMonsterBase*> NearbyMonsters;
 };

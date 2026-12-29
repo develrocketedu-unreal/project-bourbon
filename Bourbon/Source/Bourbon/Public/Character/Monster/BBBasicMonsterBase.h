@@ -7,6 +7,7 @@
 class UBBMonsterMovementComponent;
 class UCapsuleComponent;
 class USkeletalMeshComponent;
+struct FBBMonsterStatsProto;
 
 UCLASS(Blueprintable)
 class BOURBON_API ABBBasicMonsterBase : public APawn
@@ -20,8 +21,14 @@ public:
 	// Pawn의 이동 상태를 조회할 때 전용 이동 컴포넌트를 반환한다.
 	virtual UPawnMovementComponent* GetMovementComponent() const override;
 
+	// 스포너가 조회한 한 행에서 전투 능력치와 이동 설정을 함께 적용한다.
+	bool TryApplySpawnData(const FBBMonsterStatsProto& Stats);
+
+	// 체력이 소진된 몬스터가 공격 자리를 점유하지 않도록 생존 여부를 반환한다.
+	bool IsAlive() const { return CurrentHealth > 0.0f; }
+
 protected:
-	// 에디터에서 지정한 능력치를 검증하고 개체별 전투 상태를 초기화한다.
+	// 배치된 몬스터와 스폰된 몬스터의 초기 전투 상태를 설정한다.
 	virtual void BeginPlay() override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Components")
