@@ -23,14 +23,16 @@ public:
 	virtual void BeginPlay() override;
 
 protected:
+	void ApplyCombatConfig(const UCombatConfigDataAsset& ConfigDataAsset);
+
+	void ApplyMeshData(const UCombatConfigDataAsset& ConfigDataAsset);
 	void ApplyMovementData(const UCombatConfigDataAsset& ConfigDataAsset) const;
 
-	FGameplayAbilitySpecHandle GrantAbility(TSubclassOf<UGameplayAbility> AbilityClass);
+	FGameplayAbilitySpecHandle RegisterConfigAbility(const TSubclassOf<UGameplayAbility> AbilityClass);
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Combat|Abilities")
 	TObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Combat|Abilities")
-	TArray<TSubclassOf<UGameplayAbility>> CombatAbilityArray;
+	TArray<FGameplayAbilitySpecHandle> ConfigAbilityHandleArray;
 };

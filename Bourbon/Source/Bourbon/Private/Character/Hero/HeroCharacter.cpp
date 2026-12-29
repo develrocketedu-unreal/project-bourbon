@@ -29,16 +29,25 @@ void AHeroCharacter::BeginPlay()
 		return;
 	}
 
-	ApplyMovementData(*ConfigDataAsset);
+	ApplyConfig(*ConfigDataAsset);
+}
 
-	for (const auto& [InputTag, AbilityClass] : InputAbilityMap)
+void AHeroCharacter::ApplyConfig(const UHeroConfigDataAsset& ConfigDataAsset)
+{
+	CurrentConfigDataAsset = &ConfigDataAsset;
+
+	AbilityHandleMap.Reset();
+
+	ApplyCombatConfig(ConfigDataAsset);
+
+	for (const auto& [InputTag, AbilityClass] : ConfigDataAsset.GetInputAbilityMap())
 	{
 		if (!InputTag.IsValid())
 		{
 			continue;
 		}
 
-		const FGameplayAbilitySpecHandle Handle = GrantAbility(AbilityClass);
+		const FGameplayAbilitySpecHandle Handle = RegisterConfigAbility(AbilityClass);
 
 		if (Handle.IsValid())
 		{

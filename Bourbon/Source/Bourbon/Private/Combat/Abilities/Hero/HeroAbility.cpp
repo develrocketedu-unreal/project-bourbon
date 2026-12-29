@@ -1,7 +1,6 @@
 #include "Combat/Abilities/Hero/HeroAbility.h"
 
 #include "Character/Hero/HeroCharacter.h"
-#include "Data/DataAssets/ConfigRegistryDataAsset.h"
 
 AHeroCharacter* UHeroAbility::GetHeroCharacter() const
 {
@@ -10,7 +9,7 @@ AHeroCharacter* UHeroAbility::GetHeroCharacter() const
 
 const UHeroConfigDataAsset* UHeroAbility::GetHeroConfigDataAsset() const
 {
-	const UConfigRegistryDataAsset* Registry = GetConfigRegistryDataAsset();
+	const AHeroCharacter* HeroCharacter = GetHeroCharacter();
 
-	return Registry ? Registry->GetHeroConfigDataAsset() : nullptr;
+	return HeroCharacter ? HeroCharacter->GetCurrentConfigDataAsset() : nullptr;
 }

@@ -36,8 +36,8 @@ void UDodgeAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpec
 		return;
 	}
 
-	const float Duration = ConfigDataAsset->GetDuration();
-	const float Distance = ConfigDataAsset->GetDistance();
+	const float Duration = ConfigDataAsset->GetDodgeDuration();
+	const float Distance = ConfigDataAsset->GetDodgeDistance();
 
 	if (!CommitAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo))
 	{

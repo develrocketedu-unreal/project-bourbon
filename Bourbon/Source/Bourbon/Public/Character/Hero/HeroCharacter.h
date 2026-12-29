@@ -14,14 +14,18 @@ class BOURBON_API AHeroCharacter : public ACombatCharacter
 public:
 	virtual void BeginPlay() override;
 
+	void ApplyConfig(const UHeroConfigDataAsset& ConfigDataAsset);
+
+	const UHeroConfigDataAsset* GetCurrentConfigDataAsset() const { return CurrentConfigDataAsset; }
+
 	void HandleMoveInput(const FVector& MoveDirection);
 	void HandleAbilityInput(const FGameplayTag InputTag);
 
 	const FVector& GetMoveInputDirection() const { return MoveInputDirection; }
 
 private:
-	UPROPERTY(EditDefaultsOnly, Category = "Hero|Abilities", meta = (Categories = "Input"))
-	TMap<FGameplayTag, TSubclassOf<UGameplayAbility>> InputAbilityMap;
+	UPROPERTY(Transient)
+	TObjectPtr<const UHeroConfigDataAsset> CurrentConfigDataAsset;
 
 	TMap<FGameplayTag, FGameplayAbilitySpecHandle> AbilityHandleMap;
 
