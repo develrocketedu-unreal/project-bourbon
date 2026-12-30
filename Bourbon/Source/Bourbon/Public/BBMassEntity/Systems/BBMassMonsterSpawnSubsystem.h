@@ -5,7 +5,6 @@
 #include "BBMassEntity/Data/Config/BBMassMonsterSpawnArea.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterCollisionFragment.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterFragment.h"
-#include "BBMassEntity/Data/Fragments/BBMassMonsterMoveFragment.h"
 #include "Bourbon/Generated/Proto/BBProtoEnums.h"
 #include "Containers/Deque.h"
 #include "Mass/EntityHandle.h"
@@ -78,7 +77,8 @@ private:
 	{
 		EBBMonsterType Type = EBBMonsterType::None;
 		FBBMassMonsterFragment Monster;
-		FBBMassMonsterMoveFragment Move;
+		float MoveSpeed = 0.0f;
+		float StopDistance = 0.0f;
 	};
 
 	// 같은 스탯을 사용하는 몬스터도 소환 요청자별로 소유 관계를 관리한다.
@@ -129,6 +129,8 @@ private:
 
 	TSharedPtr<FMassEntityManager> EntityManager;
 	TMap<int32, FBBMassCachedMonster> MonstersByStatsId;
+	// 내장 Movement의 공통 속도 상한을 결정할 때만 사용한다.
+	float MaxCachedMoveSpeed = 0.0f;
 	TMap<TObjectKey<AActor>, FBBMassSpawner> Spawners;
 	TDeque<FBBMassMonsterSpawnRequest> PendingRequests;
 	int64 LastRequestId = 0;

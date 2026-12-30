@@ -23,8 +23,12 @@ public:
 	// 일반 몬스터에게 필요한 Fragment를 등록한다.
 	virtual void BuildTemplate(FMassEntityTemplateBuildContext& BuildContext, const UWorld& World) const override;
 
-	// 원본 에셋을 변경하지 않고 월드에서 재사용할 내장 LOD 및 표현 설정을 구성한다.
-	UMassEntityConfigAsset* CreateRuntimeConfig(UObject& Owner, UMassEntityConfigAsset& Source, UClass* HighClass) const;
+	// 원본 에셋을 유지하면서 월드에서 재사용할 내장 이동, 회피, LOD 및 표현 설정을 구성한다.
+	UMassEntityConfigAsset* CreateRuntimeConfig(UObject& Owner, UMassEntityConfigAsset& Source, UClass* HighClass, float MaxMonsterSpeed) const;
+
+	// 정지 거리에 이만큼 가까워지면 멈추고, 두 배 이상 멀어지면 다시 추적한다.
+	UPROPERTY(EditAnywhere, Category = "Monster|Movement", meta = (ClampMin = "0.0", Units = "cm"))
+	float ArrivalTolerance = 10.0f;
 
 	// 기존 레벨은 이 항목이 비어 있으면 매니저의 Body Class를 사용한다.
 	UPROPERTY(EditAnywhere, Category = "Monster|Representation", meta = (MetaClass = "/Script/Bourbon.BBMassMonsterBody"))
