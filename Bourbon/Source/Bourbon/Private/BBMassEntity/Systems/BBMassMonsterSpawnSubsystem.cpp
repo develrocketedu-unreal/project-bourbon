@@ -1,8 +1,10 @@
 #include "BBMassEntity/Systems/BBMassMonsterSpawnSubsystem.h"
 
+#include "BBMassEntity/Data/Fragments/BBMassMonsterMoveFragment.h"
 #include "BBMassEntity/Data/Traits/BBMassMonsterTrait.h"
 #include "BBMassEntity/Representation/BBMassMonsterBody.h"
 #include "BBProtoSubsystem.h"
+#include "Avoidance/MassAvoidanceFragments.h"
 #include "Bourbon/Generated/Proto/BBMonsterStatsProto.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -11,12 +13,17 @@
 #include "Mass/EntityFragments.h"
 #include "MassActorSubsystem.h"
 #include "MassCommandBuffer.h"
+#include "MassCommonFragments.h"
 #include "MassEntityConfigAsset.h"
 #include "MassEntityManager.h"
 #include "MassEntityTemplate.h"
 #include "MassLODFragments.h"
+#include "MassMovementFragments.h"
+#include "MassNavigationFragments.h"
 #include "MassRepresentationFragments.h"
 #include "MassSpawnerSubsystem.h"
+#include "SmoothOrientation/MassSmoothOrientationFragments.h"
+#include "Steering/MassSteeringFragments.h"
 #include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
 
@@ -29,11 +36,32 @@ namespace
 		if (!FMath::IsFinite(Stats.GetMaxHealth()) || Stats.GetMaxHealth() < 1.0f)
 			return false;
 
-		// 추적이나 돌진을 끄기 위한 0은 허용한다.
-		for (const float Value : {Stats.GetAttackPower(), Stats.GetMoveSpeed(), Stats.GetStopDistance(), Stats.GetChargeSpeed(), Stats.GetChargeDistance()})
+		// 이동하지 않는 몬스터도 소환할 수 있도록 속도 0은 허용한다.
+		for (const float Value : {Stats.GetAttackPower(), Stats.GetMoveSpeed(), Stats.GetStopDistance()})
 		{
 			if (!FMath::IsFinite(Value) || Value < 0.0f) return false;
 		}
+		// 내장 MoveTarget의 속도는 정수 cm/s 범위에서 표현된다.
+		if (Stats.GetMoveSpeed() > MAX_int16) return false;
+		return true;
+	}
+
+	// 엔진 이동, 조향 및 회피 프로세서가 실제로 처리할 수 있는 템플릿인지 확인한다.
+	bool HasMonsterMovement(const FMassEntityTemplateData& Data)
+	{
+		// 애니메이션이나 별도 이동 프로세서가 좌표를 처리하는 구성은 사용하지 않는다.
+		if (!Data.HasTag<FMassCodeDrivenMovementTag>() || Data.HasTag<FMassCustomMovementTag>())
+			return false;
+		if (!Data.HasFragment<FMassVelocityFragment>() || !Data.HasFragment<FMassDesiredMovementFragment>() || !Data.HasFragment<FMassForceFragment>() || !Data.HasConstSharedFragment<FMassMovementParameters>())
+			return false;
+		if (!Data.HasFragment<FMassMoveTargetFragment>() || !Data.HasFragment<FMassSteeringFragment>() || !Data.HasFragment<FMassStandingSteeringFragment>() || !Data.HasFragment<FMassGhostLocationFragment>())
+			return false;
+		if (!Data.HasConstSharedFragment<FMassMovingSteeringParameters>() || !Data.HasConstSharedFragment<FMassStandingSteeringParameters>() || !Data.HasConstSharedFragment<FMassSmoothOrientationParameters>())
+			return false;
+		if (!Data.HasFragment<FAgentRadiusFragment>() || !Data.HasFragment<FMassNavigationObstacleGridCellLocationFragment>() || !Data.HasFragment<FMassNavigationEdgesFragment>())
+			return false;
+		if (!Data.HasConstSharedFragment<FMassMovingAvoidanceParameters>() || !Data.HasConstSharedFragment<FMassStandingAvoidanceParameters>())
+			return false;
 		return true;
 	}
 
@@ -132,6 +160,7 @@ void UBBMassMonsterSpawnSubsystem::Deinitialize()
 	PendingRequests.Reset();
 	Spawners.Reset();
 	MonstersByStatsId.Reset();
+	MaxCachedMoveSpeed = 0.0f;
 	CachedDefinitions.Reset();
 	EntityManager.Reset();
 	MassSpawner = nullptr;
@@ -165,10 +194,9 @@ void UBBMassMonsterSpawnSubsystem::CacheMonsterStats()
 		Cached.Monster.CurrentHealth = Cached.Monster.MaxHealth;
 		Cached.Monster.AttackPower = Stats->GetAttackPower();
 		Cached.Monster.DropExperience = Stats->GetDropExperience();
-		Cached.Move.MoveSpeed = Stats->GetMoveSpeed();
-		Cached.Move.StopDistance = Stats->GetStopDistance();
-		Cached.Move.ChargeSpeed = Stats->GetChargeSpeed();
-		Cached.Move.ChargeDistance = Stats->GetChargeDistance();
+		Cached.MoveSpeed = Stats->GetMoveSpeed();
+		Cached.StopDistance = Stats->GetStopDistance();
+		MaxCachedMoveSpeed = FMath::Max(MaxCachedMoveSpeed, Cached.MoveSpeed);
 	}
 
 	if (MonstersByStatsId.IsEmpty())
@@ -209,8 +237,8 @@ int32 UBBMassMonsterSpawnSubsystem::FindOrCacheDefinition(const FBBMassMonsterDe
 		return INDEX_NONE;
 	}
 
-	// 부모 에셋은 그대로 두고 내장 LOD와 표현 Trait을 포함한 템플릿을 월드마다 재사용한다.
-	Cached.EntityConfig = Trait->CreateRuntimeConfig(*this, *Config, HighClass);
+	// 하나의 템플릿에 속도가 다른 스탯 행을 소환할 수 있도록 공통 상한을 전달한다.
+	Cached.EntityConfig = Trait->CreateRuntimeConfig(*this, *Config, HighClass, MaxCachedMoveSpeed);
 	if (!Cached.EntityConfig) return INDEX_NONE;
 	const FMassEntityTemplate& EntityTemplate = Cached.EntityConfig->GetOrCreateEntityTemplate(*GetWorld());
 	const FMassEntityTemplateData& Data = EntityTemplate.GetTemplateData();
@@ -221,6 +249,11 @@ int32 UBBMassMonsterSpawnSubsystem::FindOrCacheDefinition(const FBBMassMonsterDe
 	if (!EntityTemplate.IsValid() || !bHasGameplay || !bHasLOD || (bNeedsRepresentation && !bHasRepresentation))
 	{
 		KzLog::LogWarning(TEXT("Missing monster or native LOD fragments. Config=%s"), *Config->GetPathName());
+		return INDEX_NONE;
+	}
+	if (!HasMonsterMovement(Data))
+	{
+		KzLog::LogWarning(TEXT("Incomplete Mass monster movement. Check code-driven Movement, Steering, Smooth Orientation, Navigation Obstacle and Avoidance. Config=%s"), *Config->GetPathName());
 		return INDEX_NONE;
 	}
 	Cached.EntityTemplate = EntityTemplate.AsShared();
@@ -421,9 +454,17 @@ void UBBMassMonsterSpawnSubsystem::SpawnBatch(FBBMassMonsterSpawnRequest& Reques
 			const FTransform& Transform = Request.Transforms[Request.Transforms.Num() == 1 ? 0 : Index];
 			EntityManager->GetFragmentDataChecked<FTransformFragment>(Handle).SetTransform(Transform);
 			EntityManager->GetFragmentDataChecked<FBBMassMonsterFragment>(Handle) = Cached.Monster;
-			EntityManager->GetFragmentDataChecked<FBBMassMonsterMoveFragment>(Handle) = Cached.Move;
+			// 템플릿의 도착 허용 오차는 유지하고 스탯 행에 해당하는 설정만 덮어쓴다.
+			FBBMassMonsterMoveFragment& Move = EntityManager->GetFragmentDataChecked<FBBMassMonsterMoveFragment>(Handle);
+			Move.MoveSpeed = Cached.MoveSpeed;
+			Move.StopDistance = Cached.StopDistance;
 			// 멀리 있는 몬스터도 표현 액터가 있는 경우와 같은 크기로 판정한다.
 			EntityManager->GetFragmentDataChecked<FBBMassMonsterCollisionFragment>(Handle) = Definition.Collision;
+			// 직접 좌표로 소환한 경우에도 피격 판정과 같은 수평 배율을 회피 반경에 적용한다.
+			const FVector Scale = Transform.GetScale3D().GetAbs();
+			const float Radius = Definition.Collision.Radius * FMath::Min(Scale.X, Scale.Y);
+			if (FMath::IsFinite(Radius) && Radius > 0.0f)
+				EntityManager->GetFragmentDataChecked<FAgentRadiusFragment>(Handle).Radius = Radius;
 		}
 
 		// 생성 옵저버에서 요청자가 종료되어도 이번 배치까지 회수되도록 먼저 등록한다.

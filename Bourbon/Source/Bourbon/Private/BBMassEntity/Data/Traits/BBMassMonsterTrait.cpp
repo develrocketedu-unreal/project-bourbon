@@ -1,17 +1,25 @@
 ﻿#include "BBMassEntity/Data/Traits/BBMassMonsterTrait.h"
 
 #include "BBMassEntity/Representation/BBMassMonsterBody.h"
+#include "BBMassEntity/Data/Traits/BBMassMonsterMovementTrait.h"
 #include "BBMassEntity/Data/Traits/BBMassMonsterSimulationTrait.h"
+#include "BBMassEntity/Data/Traits/BBMassMonsterSteeringTrait.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterCollisionFragment.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterFragment.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterMoveFragment.h"
 #include "Animation/AnimSequenceTransformProviderData.h"
+#include "Avoidance/MassAvoidanceTrait.h"
+#include "Avoidance/MassNavigationObstacleTrait.h"
 #include "Engine/SkinnedAsset.h"
+#include "Example/MassSimpleMovementTrait.h"
 #include "Mass/EntityFragments.h"
 #include "MassActorSubsystem.h"
+#include "MassCommonFragments.h"
 #include "MassEntityConfigAsset.h"
 #include "MassEntityTemplateRegistry.h"
 #include "MassMovableVisualizationTrait.h"
+#include "MassSpringMovementTrait.h"
+#include "SmoothOrientation/MassSmoothOrientationTrait.h"
 #include "Utilities/KzLog.h"
 
 namespace
@@ -91,16 +99,30 @@ void UBBMassMonsterTrait::BuildTemplate(FMassEntityTemplateBuildContext& BuildCo
 {
 	BuildContext.AddFragment<FTransformFragment>();
 	BuildContext.AddFragment<FBBMassMonsterFragment>();
-	BuildContext.AddFragment<FBBMassMonsterMoveFragment>();
+	BuildContext.AddFragment_GetRef<FBBMassMonsterMoveFragment>().ArrivalTolerance = ArrivalTolerance;
 	BuildContext.AddFragment<FBBMassMonsterCollisionFragment>();
+	// 소환할 때 캡슐 크기를 반영하고 표시 액터가 없는 몬스터도 회피에 참여시킨다.
+	BuildContext.AddFragment<FAgentRadiusFragment>();
 	BuildContext.AddFragment<FMassActorFragment>();
 	if (CanUseLowMesh(LowMesh, LowAnimation))
 		BuildContext.AddFragment_GetRef<FMassRepresentationAnimationFragment>().AnimData = LowAnimation;
 }
 
 // 원본 설정을 부모로 두고 소환 종류별로 한 번만 내장 Trait을 조합한다.
-UMassEntityConfigAsset* UBBMassMonsterTrait::CreateRuntimeConfig(UObject& Owner, UMassEntityConfigAsset& Source, UClass* HighClass) const
+UMassEntityConfigAsset* UBBMassMonsterTrait::CreateRuntimeConfig(UObject& Owner, UMassEntityConfigAsset& Source, UClass* HighClass, float MaxMonsterSpeed) const
 {
+	// 별도 위치 갱신이나 스프링 처리가 기본 이동과 회전 결과를 덮어쓰지 않게 한다.
+	if (Source.FindTrait(UMassSimpleMovementTrait::StaticClass()) || Source.FindTrait(USpringMovementTrait::StaticClass()))
+	{
+		KzLog::LogWarning(TEXT("Mass monsters require code-driven Movement without Simple Movement or Spring Movement. Config=%s"), *Source.GetPathName());
+		return nullptr;
+	}
+	if (!FMath::IsFinite(ArrivalTolerance) || ArrivalTolerance < 0.0f)
+	{
+		KzLog::LogWarning(TEXT("Invalid monster arrival tolerance. Config=%s"), *Source.GetPathName());
+		return nullptr;
+	}
+
 	if (!IsLODValid(*this))
 	{
 		KzLog::LogWarning(TEXT("Invalid monster LOD distances, counts, filter or tick rates. Config=%s"), *Source.GetPathName());
@@ -119,6 +141,26 @@ UMassEntityConfigAsset* UBBMassMonsterTrait::CreateRuntimeConfig(UObject& Owner,
 	FMassEntityConfig& Config = Runtime->GetMutableConfig();
 	Config = FMassEntityConfig(*Runtime);
 	Config.SetParentAsset(Source);
+
+	// 원본에 지정된 엔진 Trait의 튜닝값을 우선하고 누락된 기능만 보충한다.
+	if (!Source.FindTrait(UMassMovementTrait::StaticClass()))
+	{
+		auto* Movement = NewObject<UBBMassMonsterMovementTrait>(Runtime);
+		Movement->Configure(MaxMonsterSpeed);
+		Config.AddTrait(*Movement);
+	}
+	if (!Source.FindTrait(UMassSteeringTrait::StaticClass()))
+		Config.AddTrait(*NewObject<UBBMassMonsterSteeringTrait>(Runtime));
+	if (!Source.FindTrait(UMassSmoothOrientationTrait::StaticClass()))
+		Config.AddTrait(*NewObject<UMassSmoothOrientationTrait>(Runtime));
+
+	// 주변 몬스터를 엔진 격자에 등록하고 이동 중과 정지 중 모두 내장 회피를 사용한다.
+	if (!Source.FindTrait(UMassNavigationObstacleTrait::StaticClass()))
+		Config.AddTrait(*NewObject<UMassNavigationObstacleTrait>(Runtime));
+	if (!Source.FindTrait(UMassObstacleAvoidanceTrait::StaticClass()))
+		Config.AddTrait(*NewObject<UMassObstacleAvoidanceTrait>(Runtime));
+
+	// 시뮬레이션 LOD 태그와 갱신 주기는 기존 설정을 유지한다.
 	if (!Source.FindTrait(UMassLODCollectorTrait::StaticClass()))
 		Config.AddTrait(*NewObject<UMassLODCollectorTrait>(Runtime));
 	auto* Simulation = NewObject<UBBMassMonsterSimulationTrait>(Runtime);
