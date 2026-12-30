@@ -25,6 +25,7 @@ protected:
 	void ConfigureDefensiveAbility(const FGameplayTag AbilityTag, const FGameplayTag StateTag);
 
 	void OpenWindow(const FGameplayTag WindowTag, const FGameplayTag SuccessEventTag, const float Duration);
+	void CloseWindow();
 
 	virtual void HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroAttributeSet& Attributes) {}
 	virtual void HandleWindowExpired() {}
@@ -32,7 +33,6 @@ protected:
 	void ChargeUltimate(float Amount) const;
 
 private:
-	void CloseWindow();
 	bool IsWindowOpen() const;
 
 	UFUNCTION()

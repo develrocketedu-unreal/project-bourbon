@@ -58,6 +58,7 @@ void UDodgeAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpec
 
 void UDodgeAbility::HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroAttributeSet& Attributes)
 {
+	CloseWindow();
 	ChargeUltimate(Attributes.GetPerfectDodgeCharge());
 
 	KzLog::LogInfo(TEXT("Perfect dodge - Target=%s, Attacker=%s, AttackPower=%.2f"), *GetNameSafe(EventData.Target.Get()), *GetNameSafe(EventData.Instigator.Get()), EventData.EventMagnitude);

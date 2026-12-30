@@ -16,6 +16,9 @@ void UHeroAttributeSet::InitializeFromConfig(const UHeroConfigDataAsset& ConfigD
 	SetPerfectDodgeWindow(ConfigDataAsset.GetPerfectDodgeWindow());
 
 	SetParryWindow(ConfigDataAsset.GetParryWindow());
+	SetParryAngle(ConfigDataAsset.GetParryAngle());
+	SetParryKnockbackDistance(ConfigDataAsset.GetParryKnockbackDistance());
+	SetParryKnockbackDuration(ConfigDataAsset.GetParryKnockbackDuration());
 	SetParryStaminaCost(ConfigDataAsset.GetParryStaminaCost());
 
 	SetMaxUltimateCharge(ConfigDataAsset.GetMaxUltimateCharge());
@@ -52,6 +55,9 @@ const TMap<FGameplayAttribute, UHeroAttributeSet::FAttributeClampRule>& UHeroAtt
 		{ GetPerfectDodgeWindowAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
 
 		{ GetParryWindowAttribute(), { .MinValue = 0.001f, .MaxAttribute = {}} },
+		{ GetParryAngleAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
+		{ GetParryKnockbackDistanceAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
+		{ GetParryKnockbackDurationAttribute(), { .MinValue = 0.01f, .MaxAttribute = {}} },
 		{ GetParryStaminaCostAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
 
 		{ GetUltimateChargeAttribute(), { .MinValue = 0.0f, .MaxAttribute = GetMaxUltimateChargeAttribute() } },

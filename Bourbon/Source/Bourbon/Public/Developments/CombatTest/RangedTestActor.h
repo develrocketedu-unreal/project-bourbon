@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RangedTestActor.generated.h"
 
+class AHeroCharacter;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -18,6 +19,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	const AHeroCharacter* GetHeroInRange() const;
 	void Aim();
 	void Fire();
 
@@ -29,6 +31,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Combat Test")
 	TObjectPtr<UStaticMeshComponent> Barrel;
+
+	UPROPERTY(EditAnywhere, Category = "Attack", meta = (ClampMin = "0.0", Units = "cm"))
+	float AttackRange = 400.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Attack", meta = (ClampMin = "0.2", Units = "s"))
 	float FireInterval = 2.5f;

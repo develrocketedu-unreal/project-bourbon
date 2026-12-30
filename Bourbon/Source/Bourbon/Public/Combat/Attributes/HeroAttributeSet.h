@@ -49,6 +49,15 @@ public:
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UHeroAttributeSet, ParryWindow)
 	GAMEPLAYATTRIBUTE_VALUE_GETTER(ParryWindow)
 
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UHeroAttributeSet, ParryAngle)
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(ParryAngle)
+
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UHeroAttributeSet, ParryKnockbackDistance)
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(ParryKnockbackDistance)
+
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UHeroAttributeSet, ParryKnockbackDuration)
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(ParryKnockbackDuration)
+
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UHeroAttributeSet, UltimateCharge)
 	GAMEPLAYATTRIBUTE_VALUE_GETTER(UltimateCharge)
 
@@ -84,6 +93,12 @@ private:
 
 	UPROPERTY()
 	FGameplayAttributeData ParryWindow;
+	UPROPERTY()
+	FGameplayAttributeData ParryAngle;
+	UPROPERTY()
+	FGameplayAttributeData ParryKnockbackDistance;
+	UPROPERTY()
+	FGameplayAttributeData ParryKnockbackDuration;
 
 	UPROPERTY()
 	FGameplayAttributeData UltimateCharge;
@@ -105,6 +120,9 @@ private:
 	GAMEPLAYATTRIBUTE_VALUE_SETTER(PerfectDodgeWindow)
 
 	GAMEPLAYATTRIBUTE_VALUE_SETTER(ParryWindow)
+	GAMEPLAYATTRIBUTE_VALUE_SETTER(ParryAngle)
+	GAMEPLAYATTRIBUTE_VALUE_SETTER(ParryKnockbackDistance)
+	GAMEPLAYATTRIBUTE_VALUE_SETTER(ParryKnockbackDuration)
 	GAMEPLAYATTRIBUTE_VALUE_SETTER(ParryStaminaCost)
 
 	GAMEPLAYATTRIBUTE_VALUE_SETTER(MaxUltimateCharge)

@@ -25,6 +25,9 @@ public:
 	float GetPerfectDodgeCharge() const { return PerfectDodgeCharge; }
 
 	float GetParryWindow() const { return ParryWindow; }
+	float GetParryAngle() const { return ParryAngle; }
+	float GetParryKnockbackDistance() const { return ParryKnockbackDistance; }
+	float GetParryKnockbackDuration() const { return ParryKnockbackDuration; }
 	float GetParryStaminaCost() const { return ParryStaminaCost; }
 	float GetParryCharge() const { return ParryCharge; }
 
@@ -64,6 +67,13 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.001", Units = "s"))
 	float ParryWindow = 0.12f;
+	/** Full horizontal angle centered on the hero's facing direction. */
+	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.0", ClampMax = "360.0", Units = "deg"))
+	float ParryAngle = 90.0f;
+	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.0", Units = "cm"))
+	float ParryKnockbackDistance = 300.0f;
+	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.01", Units = "s"))
+	float ParryKnockbackDuration = 0.3f;
 	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.0"))
 	float ParryStaminaCost = 20.0f;
 	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.0"))

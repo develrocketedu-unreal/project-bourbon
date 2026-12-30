@@ -24,7 +24,7 @@ namespace CombatTestUtility
 		Mesh->SetGenerateOverlapEvents(false);
 	}
 
-	void ShowHitResult(const AHeroCharacter& Hero, const FCombatHitResult& Result, const TCHAR* Source)
+	void ShowHitResult(const AHeroCharacter& HeroCharacter, const FCombatHitResult& Result, const TCHAR* Source)
 	{
 		const TCHAR* Label;
 		FColor Color;
@@ -37,11 +37,11 @@ namespace CombatTestUtility
 		default: return;
 		}
 
-		const float Charge = Hero.GetAbilitySystemComponent()->GetNumericAttribute(UHeroAttributeSet::GetUltimateChargeAttribute());
+		const float Charge = HeroCharacter.GetAbilitySystemComponent()->GetNumericAttribute(UHeroAttributeSet::GetUltimateChargeAttribute());
 		const FString Message = FString::Printf(TEXT("%s   |   Damage %.1f   |   Ultimate %.1f"), Label, Result.GetFinalDamage(), Charge);
 		if (GEngine)
 		{
-			GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Hero.GetUniqueID()), 2.0f, Color, Message);
+			GEngine->AddOnScreenDebugMessage(static_cast<uint64>(HeroCharacter.GetUniqueID()), 2.0f, Color, Message);
 		}
 		UE_LOG(LogTemp, Display, TEXT("%s: %s"), Source, *Message);
 	}
