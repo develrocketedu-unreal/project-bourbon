@@ -1,6 +1,7 @@
-#include "Character/Monster/Mass/BBMassMonsterSpawnSubsystem.h"
+#include "BBMassEntity/Systems/BBMassMonsterSpawnSubsystem.h"
 
-#include "BBMassMonsterBody.h"
+#include "BBMassEntity/Data/Traits/BBMassMonsterTrait.h"
+#include "BBMassEntity/Representation/BBMassMonsterBody.h"
 #include "BBProtoSubsystem.h"
 #include "Bourbon/Generated/Proto/BBMonsterStatsProto.h"
 #include "Components/CapsuleComponent.h"
@@ -8,26 +9,16 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Mass/EntityFragments.h"
-#include "MassActorSpawnerSubsystem.h"
+#include "MassActorSubsystem.h"
 #include "MassCommandBuffer.h"
 #include "MassEntityConfigAsset.h"
 #include "MassEntityManager.h"
 #include "MassEntityTemplate.h"
+#include "MassLODFragments.h"
+#include "MassRepresentationFragments.h"
 #include "MassSpawnerSubsystem.h"
 #include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
-
-// 반경과 탐색 높이가 올바를 때만 주변 소환을 허용한다.
-bool FBBMassMonsterSpawnArea::IsValid() const
-{
-	if (!FMath::IsFinite(MinSpawnRadius) || !FMath::IsFinite(MaxSpawnRadius) || MinSpawnRadius < 0.0f || MaxSpawnRadius < MinSpawnRadius)
-		return false;
-	if (!FMath::IsFinite(GroundSearchHeight) || GroundSearchHeight <= 0.0f)
-		return false;
-	if (!FMath::IsFinite(SpawnClearance) || SpawnClearance < 0.0f)
-		return false;
-	return true;
-}
 
 namespace
 {
@@ -47,14 +38,11 @@ namespace
 	}
 
 	// 표현 액터를 생성하지 않고 기본 캡슐의 크기와 충돌 응답을 읽는다.
-	bool CacheMonsterCapsule(FBBMassCachedMonsterDefinition& Cached)
+	bool CacheMonsterCapsule(UClass* BodyClass, FBBMassMonsterCollisionFragment& Collision)
 	{
-		UClass* LoadedClass = Cached.Source.BodyClass.LoadSynchronous();
-		if (!IsValid(LoadedClass) || LoadedClass->HasAnyClassFlags(CLASS_Abstract) || !LoadedClass->IsChildOf(ABBMassMonsterBody::StaticClass()))
+		if (!IsValid(BodyClass) || BodyClass->HasAnyClassFlags(CLASS_Abstract) || !BodyClass->IsChildOf(ABBMassMonsterBody::StaticClass()))
 			return false;
-
-		Cached.BodyClass = LoadedClass;
-		const ABBMassMonsterBody* BodyDefaults = Cached.BodyClass.GetDefaultObject();
+		const ABBMassMonsterBody* BodyDefaults = BodyClass->GetDefaultObject<ABBMassMonsterBody>();
 		if (!IsValid(BodyDefaults)) return false;
 		const UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(BodyDefaults->GetRootComponent());
 		if (!IsValid(Capsule)) return false;
@@ -66,10 +54,10 @@ namespace
 		// 캡슐 크기 검증
 		if (!FMath::IsFinite(Radius) || !FMath::IsFinite(HalfHeight)) return false;
 		if (Radius <= 0.0f || HalfHeight < Radius) return false;
-		Cached.CapsuleRadius = Radius;
-		Cached.CapsuleHalfHeight = HalfHeight;
-		Cached.Channel = Capsule->GetCollisionObjectType();
-		Cached.Responses = Capsule->GetCollisionResponseToChannels();
+		Collision.Radius = Radius;
+		Collision.HalfHeight = HalfHeight;
+		Collision.Channel = Capsule->GetCollisionObjectType();
+		Collision.Responses = Capsule->GetCollisionResponseToChannels();
 		return true;
 	}
 
@@ -133,9 +121,6 @@ void UBBMassMonsterSpawnSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 	}
 
 	EntityManager = MassSpawner->GetEntityManagerChecked().AsShared();
-	ActorSpawner = Collection.InitializeDependency<UMassActorSpawnerSubsystem>();
-	if (!ActorSpawner)
-		KzLog::LogWarning(TEXT("Missing MassActorSpawnerSubsystem for monster bodies."));
 	FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &UBBMassMonsterSpawnSubsystem::ProcessSpawnQueue);
 }
 
@@ -149,7 +134,6 @@ void UBBMassMonsterSpawnSubsystem::Deinitialize()
 	MonstersByStatsId.Reset();
 	CachedDefinitions.Reset();
 	EntityManager.Reset();
-	ActorSpawner = nullptr;
 	MassSpawner = nullptr;
 	Super::Deinitialize();
 }
@@ -208,25 +192,38 @@ int32 UBBMassMonsterSpawnSubsystem::FindOrCacheDefinition(const FBBMassMonsterDe
 		return INDEX_NONE;
 	}
 
-	// 생성 직후 초기화할 세 프래그먼트가 모두 있어야 등록한다.
-	const FMassEntityTemplate& EntityTemplate = Config->GetOrCreateEntityTemplate(*GetWorld());
-	const FMassEntityTemplateData& Data = EntityTemplate.GetTemplateData();
-	if (!EntityTemplate.IsValid() || !Data.HasFragment<FTransformFragment>() || !Data.HasFragment<FBBMassMonsterFragment>() || !Data.HasFragment<FBBMassMonsterMoveFragment>())
+	// 한 종류의 기본 캡슐과 표현 액터는 같은 고품질 클래스에서 결정한다.
+	const auto* Trait = Cast<UBBMassMonsterTrait>(Config->FindTrait(UBBMassMonsterTrait::StaticClass()));
+	if (!Trait)
 	{
-		KzLog::LogWarning(TEXT("Invalid Mass monster template. Config=%s"), *Config->GetPathName());
+		KzLog::LogWarning(TEXT("Missing BBMassMonsterTrait. Config=%s"), *Config->GetPathName());
+		return INDEX_NONE;
+	}
+	const auto& HighActor = Trait->HighResTemplateActor.IsNull() ? Definition.BodyClass : Trait->HighResTemplateActor;
+	UClass* HighClass = HighActor.LoadSynchronous();
+	FBBMassCachedMonsterDefinition Cached;
+	Cached.Source = Definition;
+	if (!HighActor.IsNull() && !CacheMonsterCapsule(HighClass, Cached.Collision))
+	{
+		KzLog::LogWarning(TEXT("Invalid monster representation or capsule. Class=%s"), *HighActor.ToString());
 		return INDEX_NONE;
 	}
 
-	// Body를 생략한 직접 좌표 소환과 지정한 클래스의 로드 실패를 구분한다.
-	FBBMassCachedMonsterDefinition Cached;
-	Cached.Source = Definition;
-	Cached.EntityConfig = Config;
-	Cached.EntityTemplate = EntityTemplate.AsShared();
-	if (!Definition.BodyClass.IsNull() && !CacheMonsterCapsule(Cached))
+	// 부모 에셋은 그대로 두고 내장 LOD와 표현 Trait을 포함한 템플릿을 월드마다 재사용한다.
+	Cached.EntityConfig = Trait->CreateRuntimeConfig(*this, *Config, HighClass);
+	if (!Cached.EntityConfig) return INDEX_NONE;
+	const FMassEntityTemplate& EntityTemplate = Cached.EntityConfig->GetOrCreateEntityTemplate(*GetWorld());
+	const FMassEntityTemplateData& Data = EntityTemplate.GetTemplateData();
+	const bool bNeedsRepresentation = HighClass && !GetWorld()->IsNetMode(NM_DedicatedServer);
+	const bool bHasGameplay = Data.HasFragment<FTransformFragment>() && Data.HasFragment<FBBMassMonsterFragment>() && Data.HasFragment<FBBMassMonsterMoveFragment>() && Data.HasFragment<FBBMassMonsterCollisionFragment>();
+	const bool bHasLOD = Data.HasFragment<FMassViewerInfoFragment>() && Data.HasFragment<FMassSimulationLODFragment>() && Data.HasFragment<FMassSimulationVariableTickFragment>();
+	const bool bHasRepresentation = Data.HasFragment<FMassActorFragment>() && Data.HasFragment<FMassRepresentationFragment>() && Data.HasFragment<FMassRepresentationLODFragment>();
+	if (!EntityTemplate.IsValid() || !bHasGameplay || !bHasLOD || (bNeedsRepresentation && !bHasRepresentation))
 	{
-		KzLog::LogWarning(TEXT("Invalid Mass monster body or capsule. BodyClass=%s"), *Definition.BodyClass.ToString());
-		if (!Cached.BodyClass) return INDEX_NONE;
+		KzLog::LogWarning(TEXT("Missing monster or native LOD fragments. Config=%s"), *Config->GetPathName());
+		return INDEX_NONE;
 	}
+	Cached.EntityTemplate = EntityTemplate.AsShared();
 	return CachedDefinitions.Add(MoveTemp(Cached));
 }
 
@@ -264,7 +261,7 @@ bool UBBMassMonsterSpawnSubsystem::RegisterSpawner(AActor& Requester, const TMap
 	return true;
 }
 
-// 요청자가 종료될 때 해당 요청과 소환한 엔티티 및 표현 액터를 정리한다.
+// 요청자가 종료될 때 엔티티만 제거하고 액터와 대기 중인 생성 요청은 Mass가 회수한다.
 void UBBMassMonsterSpawnSubsystem::UnregisterSpawner(AActor& Requester)
 {
 	const TObjectKey<AActor> Key(&Requester);
@@ -287,8 +284,6 @@ void UBBMassMonsterSpawnSubsystem::UnregisterSpawner(AActor& Requester)
 	// Mass 처리 중에도 구조 변경은 명령 버퍼를 통해 일괄 예약한다.
 	if (EntityManager && !RemovedSpawner.SpawnedMonsters.IsEmpty())
 		EntityManager->Defer().DestroyEntities(RemovedSpawner.SpawnedMonsters.Array());
-	for (const auto& Pair : RemovedSpawner.BodyByEntity)
-		ReleaseBody(Pair.Value.Get());
 }
 
 // 검증된 요청만 월드 대기열에 저장하고 처리 중에도 요청 번호를 발급한다.
@@ -308,12 +303,11 @@ int64 UBBMassMonsterSpawnSubsystem::RequestSpawnMonsters(AActor& Requester, int3
 	const int32* DefinitionIndex = Spawner->DefinitionIndices.Find(Cached->Type);
 	if (!DefinitionIndex) return 0;
 	const FBBMassCachedMonsterDefinition& Definition = CachedDefinitions[*DefinitionIndex];
-	if (Definition.BodyClass && !IsValid(ActorSpawner)) return 0;
 
 	// 주변 소환에만 영역과 캡슐이 필요하고, 지정 좌표는 한 개 또는 수량만큼만 허용한다.
 	if (SpawnTransforms.IsEmpty())
 	{
-		if (!Spawner->Area.IsValid() || Definition.CapsuleRadius <= 0.0f)
+		if (!Spawner->Area.IsValid() || Definition.Collision.Radius <= 0.0f)
 			return 0;
 	}
 	else if (SpawnTransforms.Num() != 1 && SpawnTransforms.Num() != SpawnCount)
@@ -376,9 +370,9 @@ void UBBMassMonsterSpawnSubsystem::FindSpawnTransforms(const FBBMassMonsterSpawn
 		FMath::Square(double(Area.MaxSpawnRadius)),
 		FVector::UpVector * Area.GroundSearchHeight,
 		Area.SpawnClearance,
-		FCollisionShape::MakeCapsule(Definition.CapsuleRadius, Definition.CapsuleHalfHeight),
-		Definition.Channel,
-		FCollisionResponseParams(Definition.Responses)
+		FCollisionShape::MakeCapsule(Definition.Collision.Radius, Definition.Collision.HalfHeight),
+		Definition.Collision.Channel,
+		FCollisionResponseParams(Definition.Collision.Responses)
 	};
 	const int32 Attempts = FMath::Clamp(Area.MaxSpawnAttempts, 1, 64);
 	const FVector Center = PlayerPawn->GetActorLocation();
@@ -401,7 +395,7 @@ void UBBMassMonsterSpawnSubsystem::FindSpawnTransforms(const FBBMassMonsterSpawn
 		KzLog::LogWarning(TEXT("Mass monster spawn positions unavailable. RequestId=%lld, StatsId=%d, Found=%d, Requested=%d"), Request.RequestId, Request.StatsId, Request.Transforms.Num(), Request.SpawnCount);
 }
 
-// 엔티티를 일괄 생성하고 필요한 표현 액터까지 연결된 결과를 통지한다.
+// 표시 액터가 없는 등급도 동일한 몬스터이므로 엔티티 생성 결과만 통지한다.
 void UBBMassMonsterSpawnSubsystem::SpawnBatch(FBBMassMonsterSpawnRequest& Request)
 {
 	FBBMassSpawner* Spawner = Spawners.Find(Request.Requester);
@@ -410,8 +404,6 @@ void UBBMassMonsterSpawnSubsystem::SpawnBatch(FBBMassMonsterSpawnRequest& Reques
 	// 캐시는 월드가 끝날 때까지 유지하고 요청자는 등록 시 확정한 설정을 사용한다.
 	const FBBMassCachedMonster& Cached = MonstersByStatsId.FindChecked(Request.StatsId);
 	const FBBMassCachedMonsterDefinition& Definition = CachedDefinitions[Spawner->DefinitionIndices.FindChecked(Cached.Type)];
-	// 액터 생성 중 캐시 배열이 변경되어도 사용할 수 있도록 클래스를 복사한다.
-	const TSubclassOf<ABBMassMonsterBody> BodyClass = Definition.BodyClass;
 	if (Request.Transforms.IsEmpty())
 	{
 		FindSpawnTransforms(Spawner->Area, Definition, Request);
@@ -430,6 +422,8 @@ void UBBMassMonsterSpawnSubsystem::SpawnBatch(FBBMassMonsterSpawnRequest& Reques
 			EntityManager->GetFragmentDataChecked<FTransformFragment>(Handle).SetTransform(Transform);
 			EntityManager->GetFragmentDataChecked<FBBMassMonsterFragment>(Handle) = Cached.Monster;
 			EntityManager->GetFragmentDataChecked<FBBMassMonsterMoveFragment>(Handle) = Cached.Move;
+			// 멀리 있는 몬스터도 표현 액터가 있는 경우와 같은 크기로 판정한다.
+			EntityManager->GetFragmentDataChecked<FBBMassMonsterCollisionFragment>(Handle) = Definition.Collision;
 		}
 
 		// 생성 옵저버에서 요청자가 종료되어도 이번 배치까지 회수되도록 먼저 등록한다.
@@ -441,198 +435,35 @@ void UBBMassMonsterSpawnSubsystem::SpawnBatch(FBBMassMonsterSpawnRequest& Reques
 		}
 		Spawner->SpawnedMonsters.Append(Handles);
 		Creation.Reset();
-
-		// Body를 설정하지 않은 직접 좌표 요청은 엔티티만 생성한다.
-		if (BodyClass)
-			ConnectBodies(Request.Requester, Handles, BodyClass);
 	}
 
-	// 뒤에 생성한 액터의 BeginPlay나 오버랩에서 앞선 몬스터가 제거될 수 있다.
-	Spawner = FindActiveSpawner(Request.Requester);
-	if (!Spawner) return;
-	Handles.RemoveAll([this, Spawner, bNeedsBody = BodyClass != nullptr](FMassEntityHandle Handle)
+	// 생성 알림으로 등록 맵이 바뀌거나 엔티티가 제거될 수 있어 완료 직전에 다시 확인한다.
+	Spawner = Spawners.Find(Request.Requester);
+	if (!Spawner || !EntityManager || !GetWorld() || GetWorld()->bIsTearingDown)
+		return;
+	Handles.RemoveAll([this, Spawner](FMassEntityHandle Handle)
 	{
 		if (!Spawner->SpawnedMonsters.Contains(Handle)) return true;
-		const bool bActive = EntityManager->IsEntityActive(Handle);
-		if (bActive && (!bNeedsBody || IsBodyConnected(*Spawner, Handle)))
-			return false;
-
-		// 생성에 실패한 쌍은 소유 목록에서 먼저 제외하고 남은 쪽을 회수한다.
+		if (EntityManager->IsEntityActive(Handle)) return false;
 		Spawner->SpawnedMonsters.Remove(Handle);
-		if (bActive)
-			EntityManager->Defer().DestroyEntity(Handle);
-		TWeakObjectPtr<ABBMassMonsterBody> RemovedBody;
-		if (Spawner->BodyByEntity.RemoveAndCopyValue(Handle, RemovedBody))
-			ReleaseBody(RemovedBody.Get());
 		return true;
 	});
 
-	// 빈 결과도 통지하며 콜백에서 등록을 해제해도 실행 중인 델리게이트는 유지한다.
+	// 빈 결과도 전달하며 콜백에서 등록을 해제해도 델리게이트가 유지되도록 복사한다.
 	FBBMassMonsterSpawnResult OnCompleted = Spawner->OnCompleted;
 	OnCompleted.ExecuteIfBound(Request.RequestId, Request.StatsId, Handles);
 }
 
-// 콜백이 등록 맵을 변경할 수 있으므로 이전에 얻어 둔 주소를 재사용하지 않는다.
-UBBMassMonsterSpawnSubsystem::FBBMassSpawner* UBBMassMonsterSpawnSubsystem::FindActiveSpawner(TObjectKey<AActor> Requester)
-{
-	const UWorld* World = GetWorld();
-	if (!World || World->bIsTearingDown || !EntityManager) return nullptr;
-	return Spawners.Find(Requester);
-}
-
-// 엔티티 생성 알림이 끝난 뒤에도 유효한 몬스터에만 표현 액터를 연결한다.
-void UBBMassMonsterSpawnSubsystem::ConnectBodies(TObjectKey<AActor> Requester, TConstArrayView<FMassEntityHandle> Handles, TSubclassOf<ABBMassMonsterBody> BodyClass)
-{
-	for (const FMassEntityHandle Handle : Handles)
-	{
-		FBBMassSpawner* Spawner = FindActiveSpawner(Requester);
-		if (!Spawner) return;
-		if (!Spawner->SpawnedMonsters.Contains(Handle) || !EntityManager->IsEntityActive(Handle))
-			continue;
-
-		// 액터 생성 중 프래그먼트가 이동할 수 있으므로 좌표는 값으로 복사한다.
-		const FTransformFragment* Transform = EntityManager->GetFragmentDataPtr<FTransformFragment>(Handle);
-		if (!Transform) continue;
-		const FTransform SpawnTransform = Transform->GetTransform();
-		ABBMassMonsterBody* Body = AcquireBody(Handle, BodyClass, SpawnTransform);
-		if (!Body) continue;
-
-		// BeginPlay 중 요청자나 대상 엔티티가 사라지면 아직 등록하지 않은 액터만 반환한다.
-		Spawner = FindActiveSpawner(Requester);
-		if (!Spawner || !Spawner->SpawnedMonsters.Contains(Handle) || !EntityManager->IsEntityActive(Handle))
-		{
-			ReleaseBody(Body);
-			continue;
-		}
-
-		FBBMassMonsterMoveFragment* Move = EntityManager->GetFragmentDataPtr<FBBMassMonsterMoveFragment>(Handle);
-		FTransformFragment* CurrentTransform = EntityManager->GetFragmentDataPtr<FTransformFragment>(Handle);
-		if (!Move || !CurrentTransform)
-		{
-			ReleaseBody(Body);
-			continue;
-		}
-
-		// 오버랩이 즉시 발생해도 정리할 수 있도록 양쪽 참조와 종료 알림을 먼저 등록한다.
-		Move->Body = Body;
-		CurrentTransform->SetTransform(Body->GetActorTransform());
-		Spawner->BodyByEntity.Add(Handle, Body);
-		Body->OnEndPlay.AddUniqueDynamic(this, &UBBMassMonsterSpawnSubsystem::HandleBodyEndPlay);
-		Body->BindEntity(Handle);
-	}
-}
-
-// 지정한 엔티티의 표현 액터를 즉시 요청하고 결과를 복사한 뒤 요청을 해제한다.
-ABBMassMonsterBody* UBBMassMonsterSpawnSubsystem::AcquireBody(FMassEntityHandle Handle, TSubclassOf<ABBMassMonsterBody> BodyClass, const FTransform& SpawnTransform)
-{
-	if (!IsValid(ActorSpawner) || !BodyClass) return nullptr;
-
-	// 몬스터 액터 생성에 필요한 정보를 구성한다.
-	FMassActorSpawnRequest SpawnRequest;
-	SpawnRequest.MassAgent = Handle;
-	SpawnRequest.Template = BodyClass.Get();
-	SpawnRequest.Transform = SpawnTransform;
-
-	// 생성 결과를 직접 확인할 때까지 요청 데이터를 유지한다.
-	SpawnRequest.ActorPostSpawnDelegate.BindLambda([](const FMassActorSpawnRequestHandle&, FConstStructView)
-	{
-		return EMassActorSpawnRequestAction::Keep;
-	});
-
-	// Mass 액터 스포너에 생성 요청을 등록한다.
-	auto RequestHandle = ActorSpawner->RequestActorSpawn(SpawnRequest);
-
-	if (!ActorSpawner->IsSpawnRequestHandleValid(RequestHandle))
-		return nullptr;
-
-	// 등록한 생성 요청을 즉시 처리한다.
-	const ESpawnRequestStatus Status = ActorSpawner->ProcessSpawnRequest(RequestHandle);
-
-	if (!IsValid(ActorSpawner) || !ActorSpawner->IsSpawnRequestHandleValid(RequestHandle))
-		return nullptr;
-
-	// 요청을 제거하기 전에 생성 결과를 가져온다.
-	AActor* SpawnedActor = ActorSpawner->GetSpawnRequest<FMassActorSpawnRequest>(RequestHandle).SpawnedActor.Get();
-
-	ActorSpawner->RemoveActorSpawnRequest(RequestHandle);
-
-	ABBMassMonsterBody* Body = Cast<ABBMassMonsterBody>(SpawnedActor);
-
-	// 생성에 실패했거나 사용할 수 없는 액터를 정리한다.
-	if (Status != ESpawnRequestStatus::Succeeded || !IsValid(Body) || Body->IsActorBeingDestroyed())
-	{
-		if (IsValid(SpawnedActor) && !SpawnedActor->IsActorBeingDestroyed())
-			ActorSpawner->DestroyActor(SpawnedActor, false);
-
-		return nullptr;
-	}
-
-	return Body;
-}
-
-// 소유 목록, 액터 핸들, 이동 프래그먼트가 모두 같은 몬스터를 가리키는지 확인한다.
-bool UBBMassMonsterSpawnSubsystem::IsBodyConnected(const FBBMassSpawner& Spawner, FMassEntityHandle Handle) const
-{
-	const ABBMassMonsterBody* Body = Spawner.BodyByEntity.FindRef(Handle).Get();
-	if (!Body || Body->IsActorBeingDestroyed() || Body->GetEntityHandle() != Handle)
-		return false;
-	const FBBMassMonsterMoveFragment* Move = EntityManager->GetFragmentDataPtr<FBBMassMonsterMoveFragment>(Handle);
-	return Move && Move->Body.Get() == Body;
-}
-
-// 액터를 반환할 때 발생하는 EndPlay가 엔티티를 다시 제거하지 않도록 연결부터 해제한다.
-void UBBMassMonsterSpawnSubsystem::ReleaseBody(ABBMassMonsterBody* Body)
-{
-	if (!IsValid(Body) || Body->IsActorBeingDestroyed()) return;
-	const UWorld* World = GetWorld();
-	if (!World || World->bIsTearingDown || !IsValid(ActorSpawner)) return;
-
-	Body->OnEndPlay.RemoveDynamic(this, &UBBMassMonsterSpawnSubsystem::HandleBodyEndPlay);
-	Body->UnbindEntity();
-	ActorSpawner->DestroyActor(Body, false);
-}
-
-// 외부에서 액터가 먼저 사라지면 아직 같은 액터에 연결된 엔티티만 제거한다.
-void UBBMassMonsterSpawnSubsystem::HandleBodyEndPlay(AActor* Actor, EEndPlayReason::Type EndPlayReason)
-{
-	ABBMassMonsterBody* Body = Cast<ABBMassMonsterBody>(Actor);
-	if (!Body) return;
-	const FMassEntityHandle Handle = Body->GetEntityHandle();
-	for (auto& Pair : Spawners)
-	{
-		FBBMassSpawner& Spawner = Pair.Value;
-		// 종료 중인 액터도 식별하고 예전 연결의 종료 알림은 무시한다.
-		if (Spawner.BodyByEntity.FindRef(Handle).Get(true) != Body) continue;
-
-		Spawner.BodyByEntity.Remove(Handle);
-		Spawner.SpawnedMonsters.Remove(Handle);
-		Body->UnbindEntity();
-
-		// 이미 종료 중인 액터는 스포너에 다시 반환하지 않는다.
-		const UWorld* World = GetWorld();
-		if (World && !World->bIsTearingDown && EntityManager && EntityManager->IsEntityActive(Handle))
-			EntityManager->Defer().DestroyEntity(Handle);
-		return;
-	}
-}
-
-// 외부에서 Mass 엔티티가 먼저 제거되면 대응하는 액터만 반환한다.
+// 표현 액터와 대기 요청 정리는 엔진의 Representation Fragment 제거 옵저버가 담당한다.
 void UBBMassMonsterSpawnSubsystem::HandleEntitiesDestroyed(const FMassEntityManager& SourceManager, TConstArrayView<FMassEntityHandle> Handles)
 {
 	if (EntityManager.Get() != &SourceManager) return;
 
-	// 파괴 직전 알림이므로 엔티티 제거를 다시 예약하지 않는다.
 	for (const FMassEntityHandle Handle : Handles)
 	{
 		for (auto& Pair : Spawners)
 		{
-			FBBMassSpawner& Spawner = Pair.Value;
-			if (!Spawner.SpawnedMonsters.Remove(Handle)) continue;
-
-			TWeakObjectPtr<ABBMassMonsterBody> RemovedBody;
-			if (Spawner.BodyByEntity.RemoveAndCopyValue(Handle, RemovedBody))
-				ReleaseBody(RemovedBody.Get());
-			break;
+			if (Pair.Value.SpawnedMonsters.Remove(Handle)) break;
 		}
 	}
 }
@@ -645,4 +476,29 @@ bool UBBMassMonsterSpawnSubsystem::IsSpawnedMonster(const AActor& Requester, FMa
 	if (!Spawner || !Spawner->SpawnedMonsters.Contains(Handle))
 		return false;
 	return EntityManager->IsEntityActive(Handle);
+}
+
+// 액터의 월드 충돌에 의존하지 않고 요청이 있을 때만 엔티티의 캡슐을 검사한다.
+bool UBBMassMonsterSpawnSubsystem::FindMonstersInSweep(const AActor& Requester, const FVector& Start, const FVector& End, float Radius, TArray<FMassEntityHandle>& Handles) const
+{
+	Handles.Reset();
+	if (!IsInGameThread() || !EntityManager || EntityManager->IsProcessing())
+		return false;
+	if (Start.ContainsNaN() || End.ContainsNaN() || !FMath::IsFinite(Radius) || Radius < 0.0f)
+		return false;
+	const FBBMassSpawner* Spawner = Spawners.Find(&Requester);
+	if (!Spawner) return false;
+
+	// 삭제 대기 중인 개체와 캡슐이 없는 데이터 전용 개체를 결과에서 제외한다.
+	for (const FMassEntityHandle Handle : Spawner->SpawnedMonsters)
+	{
+		if (!EntityManager->IsEntityActive(Handle)) continue;
+		const auto* Monster = EntityManager->GetFragmentDataPtr<FBBMassMonsterFragment>(Handle);
+		if (!Monster || Monster->bPendingDespawn || Monster->CurrentHealth <= 0.0f) continue;
+		const auto* Collision = EntityManager->GetFragmentDataPtr<FBBMassMonsterCollisionFragment>(Handle);
+		const auto* Transform = EntityManager->GetFragmentDataPtr<FTransformFragment>(Handle);
+		if (Collision && Transform && Collision->IntersectsSweep(Transform->GetTransform(), Start, End, Radius))
+			Handles.Add(Handle);
+	}
+	return true;
 }

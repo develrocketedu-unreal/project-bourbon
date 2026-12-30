@@ -1,14 +1,10 @@
-#include "Character/Monster/BBMonsterLODDebugCamera.h"
+#include "Developments/LODDebugCamera/BBMonsterLODDebugCamera.h"
 
 #if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
 
-#include "Character/Monster/BBMonsterLODView.h"
-#include "Character/Monster/Mass/BBMassMonsterFragment.h"
-#include "Character/Monster/Mass/BBMassMonsterMoveFragment.h"
+#include "Developments/LODDebugCamera/BBMonsterLODView.h"
+#include "BBMassEntity/Data/Fragments/BBMassMonsterFragment.h"
 #include "Components/MeshComponent.h"
-#include "Components/SceneComponent.h"
-#include "Components/SkinnedMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -17,9 +13,12 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "Mass/EntityFragments.h"
+#include "MassActorSubsystem.h"
 #include "MassEntityManager.h"
 #include "MassEntityUtils.h"
 #include "MassExecutionContext.h"
+#include "MassRepresentationFragments.h"
+#include "MassSimulationLOD.h"
 #include "SceneInterface.h"
 #include "SceneView.h"
 #include "Slate/SceneViewport.h"
@@ -111,19 +110,18 @@ void FBBMonsterLODDebugCamera::RecordMonster(const AActor& Monster, bool bOffscr
 	DrawDebugSphere(Monster.GetWorld(), Monster.GetActorLocation(), Monster.GetSimpleCollisionRadius(), 8, FColor::Orange, false, 0.0f, SDPG_Foreground);
 }
 
-// 월드의 소환 처리가 끝나면 살아 있는 Mass 몬스터의 현재 위치와 표시 상태를 읽는다.
+// 월드의 소환 처리가 끝나면 Mass가 계산한 두 LOD와 실제 표현 상태를 읽는다.
 void FBBMonsterLODDebugCamera::RecordMassMonsters(const FBBMonsterLODView& PlayView, float DeltaSeconds)
 {
-	// 마지막 개체가 회수되거나 시야가 준비되지 않은 프레임에도 잔상을 남기지 않는다.
-	MassInViewCount = 0;
-	MassOutsideCount = 0;
-	MassHiddenCount = 0;
-	MassWarnings.Reset();
-	MassPointsInView.Reset();
-	MassPointsOutside.Reset();
+	// 관찰용 카메라의 투영과 무관하게 Mass가 마지막으로 결정한 값만 표시한다.
+	MassCounts = {};
+	EntityOnlyPoints.Reset();
+	NonePoints.Reset();
+	PendingPoints.Reset();
+	MissingActorPoints.Reset();
 	if (!PlayView.HasViews()) return;
 
-	// 매니저나 소환 방식에 관계없이 같은 월드의 몬스터만 읽기 전용으로 순회한다.
+	// 표현이나 LOD를 생략한 엔티티도 포함하고, 관찰 중에는 데이터를 변경하지 않는다.
 	FMassEntityManager* Manager = UE::Mass::Utils::GetEntityManager(GetWorld());
 	if (!Manager || Manager->IsProcessing()) return;
 	if (!MonsterQuery || MonsterQuery->GetEntityManager().Get() != Manager)
@@ -131,82 +129,112 @@ void FBBMonsterLODDebugCamera::RecordMassMonsters(const FBBMonsterLODView& PlayV
 		MonsterQuery.Emplace(Manager->AsShared());
 		MonsterQuery->AddRequirement<FBBMassMonsterFragment>(EMassFragmentAccess::ReadOnly);
 		MonsterQuery->AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
-		MonsterQuery->AddRequirement<FBBMassMonsterMoveFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
+		MonsterQuery->AddRequirement<FMassSimulationLODFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
+		MonsterQuery->AddRequirement<FMassRepresentationLODFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
+		MonsterQuery->AddRequirement<FMassRepresentationFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
+		MonsterQuery->AddRequirement<FMassActorFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
 	}
 
 	// 관찰 때문에 다른 시스템의 지연 명령이 실행되지 않도록 자동 처리를 끈다.
 	FMassExecutionContext Context(*Manager, DeltaSeconds, false);
-	const auto ReadChunk = [this, &PlayView](FMassExecutionContext& Chunk)
+	const auto ReadChunk = [this](FMassExecutionContext& Chunk)
 	{
 		const auto Monsters = Chunk.GetFragmentView<FBBMassMonsterFragment>();
 		const auto Transforms = Chunk.GetFragmentView<FTransformFragment>();
-		const auto Moves = Chunk.GetFragmentView<FBBMassMonsterMoveFragment>();
+		const auto Simulation = Chunk.GetFragmentView<FMassSimulationLODFragment>();
+		const auto Visualization = Chunk.GetFragmentView<FMassRepresentationLODFragment>();
+		const auto Representations = Chunk.GetFragmentView<FMassRepresentationFragment>();
+		const auto Actors = Chunk.GetFragmentView<FMassActorFragment>();
+
+		// 시뮬레이션과 표현 등급은 서로 독립적이며 첫 판정 전에는 Max일 수 있다.
+		const auto CountLOD = [](FBBLODCounts& Counts, EMassLOD::Type LOD)
+		{
+			switch (LOD)
+			{
+			case EMassLOD::High: ++Counts.High; break;
+			case EMassLOD::Medium: ++Counts.Medium; break;
+			case EMassLOD::Low: ++Counts.Low; break;
+			case EMassLOD::Off: ++Counts.Off; break;
+			default: ++Counts.Unset; break;
+			}
+		};
+
 		for (int32 Index = 0; Index < Monsters.Num(); ++Index)
 		{
 			// 소환 초기화 전이거나 이미 회수를 요청한 엔티티는 집계하지 않는다.
 			if (Monsters[Index].StatsId <= 0 || Monsters[Index].bPendingDespawn)
 				continue;
-			const AActor* Body = Moves.IsEmpty() ? nullptr : Moves[Index].Body.Get();
-			RecordMassMonster(PlayView, Transforms[Index].GetTransform().GetLocation(), Body);
+
+			++MassCounts.Total;
+			const EMassLOD::Type SimulationLOD = Simulation.IsEmpty() ? EMassLOD::Max : Simulation[Index].LOD.GetValue();
+			const EMassLOD::Type VisualLOD = Visualization.IsEmpty() ? EMassLOD::Max : Visualization[Index].LOD.GetValue();
+			CountLOD(MassCounts.Simulation, SimulationLOD);
+			CountLOD(MassCounts.Visualization, VisualLOD);
+
+			// 화면 밖 판정과 표현 등급 Off는 독립적으로 전환될 수 있다.
+			if (!Visualization.IsEmpty())
+			{
+				switch (Visualization[Index].Visibility)
+				{
+				case EMassVisibility::CanBeSeen: ++MassCounts.InView; break;
+				case EMassVisibility::CulledByFrustum: ++MassCounts.OutsideFrustum; break;
+				case EMassVisibility::CulledByDistance: ++MassCounts.BeyondDistance; break;
+				default: break;
+				}
+			}
+
+			const FVector Location = Transforms[Index].GetTransform().GetLocation();
+			if (Representations.IsEmpty())
+			{
+				EntityOnlyPoints.Add(Location);
+				continue;
+			}
+			const FMassActorFragment* ActorInfo = Actors.IsEmpty() ? nullptr : &Actors[Index];
+			RecordRepresentation(Location, Representations[Index], ActorInfo, VisualLOD == EMassLOD::Max);
 		}
 	};
 	MonsterQuery->ForEachEntityChunk(Context, ReadChunk);
 }
 
-// 표현 메시가 없으면 위치만 표시하고, 있으면 시야 밖에서 숨겨졌는지 검사한다.
-void FBBMonsterLODDebugCamera::RecordMassMonster(const FBBMonsterLODView& PlayView, const FVector& Location, const AActor* Body)
+// 표현이 바뀌는 동안에도 실제 표현 종류와 다음 액터의 준비 상태를 구분한다.
+void FBBMonsterLODDebugCamera::RecordRepresentation(const FVector& Location, const FMassRepresentationFragment& Representation, const FMassActorFragment* ActorInfo, bool bWaitingForLOD)
 {
-	// 연결된 액터가 없을 때도 소환 위치 자체를 기준으로 화면 경계를 확인할 수 있다.
-	FBox Bounds(Location, Location);
-	bool bHasMesh = false;
-	bool bHasVisibleMesh = false;
+	const bool bPending = bWaitingForLOD || Representation.ActorSpawnRequestHandle.IsValid() || Representation.IsWaitingForActorVisualReadiness();
+	if (bPending)
+		PendingPoints.Add(Location);
+
+	// 인스턴스와 None은 액터 없이도 정상이며, 남아 있는 비활성 액터는 세지 않는다.
+	switch (Representation.CurrentRepresentation)
+	{
+	case EMassRepresentationType::HighResSpawnedActor:
+		++MassCounts.HighActors;
+		break;
+	case EMassRepresentationType::LowResSpawnedActor:
+		++MassCounts.LowActors;
+		break;
+	case EMassRepresentationType::SkinnedMeshInstance:
+		++MassCounts.SkinnedInstances;
+		return;
+	case EMassRepresentationType::StaticMeshInstance:
+		++MassCounts.StaticInstances;
+		return;
+	case EMassRepresentationType::None:
+		++MassCounts.None;
+		if (!bPending)
+			NonePoints.Add(Location);
+		return;
+	}
+
+	// 액터 표현이 확정된 경우에만 같은 월드의 살아 있는 연결을 검사한다.
+	if (Representation.IsWaitingForActorVisualReadiness()) return;
+	const AActor* Body = ActorInfo ? ActorInfo->Get() : nullptr;
 	if (IsValid(Body) && !Body->IsActorBeingDestroyed() && Body->GetWorld() == GetWorld())
-	{
-		// 숨겨진 메시까지 포함해 캡슐이나 메시 일부만 원래 플레이 화면에 걸쳐도 안쪽으로 판정한다.
-		const USceneComponent* Root = Body->GetRootComponent();
-		if (Root && Root->IsRegistered())
-			Bounds = Root->Bounds.GetBox();
-		const auto CheckMesh = [&Bounds, &bHasMesh, &bHasVisibleMesh](const UMeshComponent* Mesh)
-		{
-			if (!Mesh->IsRegistered()) return;
-			// 컴포넌트만 있고 실제 메시 에셋이 비어 있으면 계속 위치 표식을 사용한다.
-			if (const auto* SkinnedMesh = Cast<USkinnedMeshComponent>(Mesh); SkinnedMesh && !SkinnedMesh->GetSkinnedAsset())
-				return;
-			if (const auto* StaticMesh = Cast<UStaticMeshComponent>(Mesh); StaticMesh && !StaticMesh->GetStaticMesh())
-				return;
-			Bounds += Mesh->Bounds.GetBox();
-			bHasMesh = true;
-			bHasVisibleMesh |= Mesh->IsVisible() && !Mesh->bHiddenInGame;
-		};
-		Body->ForEachComponent<UMeshComponent>(false, CheckMesh);
-	}
-
-	if (!PlayView.IsOffscreen(Bounds))
-	{
-		++MassInViewCount;
-		if (!bHasMesh)
-			MassPointsInView.Add(Location);
-		return;
-	}
-
-	// 메시가 없는 엔티티는 LOD로 숨긴 개체나 숨김 누락 경고에 포함하지 않는다.
-	++MassOutsideCount;
-	if (!bHasMesh)
-	{
-		MassPointsOutside.Add(Location);
-		return;
-	}
-	if (bHasVisibleMesh && !Body->IsHidden())
-	{
-		MassWarnings.Add(Body->GetActorLocation());
-		return;
-	}
-
-	++MassHiddenCount;
-	DrawDebugSphere(GetWorld(), Body->GetActorLocation(), Body->GetSimpleCollisionRadius(), 8, FColor::Orange, false, 0.0f, SDPG_Foreground);
+		++MassCounts.ActiveActors;
+	else if (!bPending)
+		MissingActorPoints.Add(Location);
 }
 
-// 원래 플레이 화면의 경계와 상태별 수량, 숨김이 누락된 위치를 표시한다.
+// 원래 플레이 화면의 경계와 두 LOD, 실제 표현 수량과 대기 상태를 표시한다.
 void FBBMonsterLODDebugCamera::DrawOverlay(UCanvas* Canvas, APlayerController* PlayerController) const
 {
 	// 디버그 캔버스는 월드 간 공유되므로 다른 PIE 창에는 그리지 않는다.
@@ -216,14 +244,15 @@ void FBBMonsterLODDebugCamera::DrawOverlay(UCanvas* Canvas, APlayerController* P
 		return;
 
 	const FLinearColor FrameColor(0.05f, 0.9f, 1.0f);
-	const FLinearColor PointColor(0.2f, 1.0f, 0.35f);
-	const FLinearColor HiddenColor = FLinearColor::FromSRGBColor(FColor::Orange);
+	const FLinearColor EntityColor(0.2f, 1.0f, 0.35f);
+	const FLinearColor NoneColor = FLinearColor::FromSRGBColor(FColor::Orange);
+	const FLinearColor PendingColor(0.65f, 0.45f, 1.0f);
 	const FLinearColor WarningColor(1.0f, 0.05f, 0.09f);
 	const FVector2D ScreenSize(Canvas->SizeX, Canvas->SizeY);
 	const FVector2D PlaySize = ScreenSize / ViewScale;
 	const FVector2D PlayOrigin = (ScreenSize - PlaySize) * 0.5;
 
-	// 메시 없는 엔티티는 화면 크기가 일정한 +로, 시야 밖에 표시된 메시는 빨간 X로 그린다.
+	// 정상적인 표현 생략과 생성 대기는 색이 다른 +로, 실제 누락은 빨간 X로 구분한다.
 	const auto DrawMarkers = [Canvas, ScreenSize](TConstArrayView<FVector> Locations, FLinearColor Color, bool bWarning)
 	{
 		const FVector2D First = bWarning ? FVector2D(8, 8) : FVector2D(5, 0);
@@ -238,10 +267,11 @@ void FBBMonsterLODDebugCamera::DrawOverlay(UCanvas* Canvas, APlayerController* P
 			Canvas->K2_DrawLine(Center - Second, Center + Second, 2.5f, Color);
 		}
 	};
-	DrawMarkers(MassPointsInView, PointColor, false);
-	DrawMarkers(MassPointsOutside, HiddenColor, false);
+	DrawMarkers(EntityOnlyPoints, EntityColor, false);
+	DrawMarkers(NonePoints, NoneColor, false);
+	DrawMarkers(PendingPoints, PendingColor, false);
 	DrawMarkers(ActorWarnings, WarningColor, true);
-	DrawMarkers(MassWarnings, WarningColor, true);
+	DrawMarkers(MissingActorPoints, WarningColor, true);
 
 	// 배율의 역수로 플레이 화면을 복원하고 수량은 관찰 범위 바깥까지 포함한다.
 	Canvas->K2_DrawBox(PlayOrigin, PlaySize, 2.0f, FrameColor);
@@ -252,10 +282,22 @@ void FBBMonsterLODDebugCamera::DrawOverlay(UCanvas* Canvas, APlayerController* P
 	DrawLabel(TEXT("PLAY VIEW"), PlayOrigin + FVector2D(6, 5), FrameColor);
 	DrawLabel(FString::Printf(TEXT("MONSTER LOD   %.2gx   [L] Exit"), ViewScale), FVector2D(18, 16), FLinearColor::White);
 	DrawLabel(FString::Printf(TEXT("OOP      In view %d    Hidden %d    Not hidden %d"), ActorInViewCount, ActorHiddenCount, ActorWarnings.Num()), FVector2D(18, 40), ActorWarnings.IsEmpty() ? FrameColor : WarningColor);
-	DrawLabel(FString::Printf(TEXT("MASS   Total %d    In view %d    Outside %d"), MassInViewCount + MassOutsideCount, MassInViewCount, MassOutsideCount), FVector2D(18, 64), FLinearColor::White);
-	DrawLabel(FString::Printf(TEXT("  +  No mesh in view   %d"), MassPointsInView.Num()), FVector2D(18, 86), PointColor);
-	DrawLabel(FString::Printf(TEXT("  +  No mesh outside   %d"), MassPointsOutside.Num()), FVector2D(18, 108), HiddenColor);
-	DrawLabel(FString::Printf(TEXT("      Hidden %d    Not hidden %d"), MassHiddenCount, MassWarnings.Num()), FVector2D(18, 130), MassWarnings.IsEmpty() ? FLinearColor::White : WarningColor);
+	DrawLabel(FString::Printf(TEXT("MASS   Entities %d    Active actors %d"), MassCounts.Total, MassCounts.ActiveActors), FVector2D(18, 64), FLinearColor::White);
+	const auto DrawLOD = [&DrawLabel](const TCHAR* Label, const FBBLODCounts& Counts, float Y)
+	{
+		DrawLabel(FString::Printf(TEXT("%s   High %d    Medium %d    Low %d    Off %d    Unset %d"), Label, Counts.High, Counts.Medium, Counts.Low, Counts.Off, Counts.Unset), FVector2D(18, Y), FLinearColor::White);
+	};
+	DrawLOD(TEXT("Simulation"), MassCounts.Simulation, 86);
+	DrawLOD(TEXT("Visual LOD"), MassCounts.Visualization, 108);
+	DrawLabel(FString::Printf(TEXT("In view %d    Outside frustum %d    Beyond distance %d"), MassCounts.InView, MassCounts.OutsideFrustum, MassCounts.BeyondDistance), FVector2D(18, 130), FLinearColor::White);
+	DrawLabel(FString::Printf(TEXT("Actors High %d / Low %d    Skinned %d    Static %d    None %d"), MassCounts.HighActors, MassCounts.LowActors, MassCounts.SkinnedInstances, MassCounts.StaticInstances, MassCounts.None), FVector2D(18, 152), FLinearColor::White);
+
+	// 대기 표식은 현재 표현 종류와 겹칠 수 있으므로 독립된 범례로 표시한다.
+	DrawLabel(FString::Printf(TEXT("+ Entity only %d"), EntityOnlyPoints.Num()), FVector2D(18, 174), EntityColor);
+	DrawLabel(FString::Printf(TEXT("+ Idle None %d"), NonePoints.Num()), FVector2D(180, 174), NoneColor);
+	DrawLabel(FString::Printf(TEXT("+ Pending %d"), PendingPoints.Num()), FVector2D(334, 174), PendingColor);
+	if (!MissingActorPoints.IsEmpty())
+		DrawLabel(FString::Printf(TEXT("X Missing actor %d"), MissingActorPoints.Num()), FVector2D(18, 196), WarningColor);
 }
 
 #endif

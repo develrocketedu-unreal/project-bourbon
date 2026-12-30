@@ -1,11 +1,11 @@
-#include "Character/Monster/BBMonsterLODCameraSubsystem.h"
+#include "Developments/LODDebugCamera/BBMonsterLODCameraSubsystem.h"
 
-#include "Character/Monster/BBMonsterLODTarget.h"
+#include "Developments/LODDebugCamera/BBMonsterLODTarget.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 
 #if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
-#include "Character/Monster/BBMonsterLODDebugCamera.h"
+#include "Developments/LODDebugCamera/BBMonsterLODDebugCamera.h"
 #include "Debug/DebugDrawService.h"
 #include "HAL/IConsoleManager.h"
 #endif

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Character/Monster/BBMonsterLODView.h"
+#include "Developments/LODDebugCamera/BBMonsterLODView.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
 #include "BBMonsterLODCameraSubsystem.generated.h"

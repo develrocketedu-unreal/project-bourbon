@@ -1,7 +1,7 @@
 #include "Character/Monster/Lagacy/BBBasicMonsterBase.h"
 
 #include "Bourbon/Generated/Proto/BBMonsterStatsProto.h"
-#include "Character/Monster/BBMonsterLODCameraSubsystem.h"
+#include "Developments/LODDebugCamera/BBMonsterLODCameraSubsystem.h"
 #include "Character/Monster/Lagacy/BBMonsterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/MeshComponent.h"

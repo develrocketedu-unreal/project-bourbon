@@ -1,14 +1,14 @@
-#include "BBMassMonsterDestroyObserver.h"
+#include "BBMassEntity/Processors/BBMassMonsterDestroyObserver.h"
 
-#include "Character/Monster/Mass/BBMassMonsterMoveFragment.h"
-#include "Character/Monster/Mass/BBMassMonsterSpawnSubsystem.h"
+#include "BBMassEntity/Data/Fragments/BBMassMonsterMoveFragment.h"
+#include "BBMassEntity/Systems/BBMassMonsterSpawnSubsystem.h"
 #include "MassExecutionContext.h"
 
 // 일반 몬스터 엔티티가 파괴될 때만 게임 스레드에서 실행한다.
 UBBMassMonsterDestroyObserver::UBBMassMonsterDestroyObserver()
 	: EntityQuery(*this)
 {
-	// 이동 프래그먼트만 교체하는 경우에는 액터를 회수하지 않는다.
+	// 이동 프래그먼트만 교체하는 경우에는 소환 기록을 유지한다.
 	ObservedTypes.Add(FBBMassMonsterMoveFragment::StaticStruct());
 	ObservedOperations = EMassObservedOperationFlags::DestroyEntity;
 	bRequiresGameThreadExecution = true;
@@ -21,7 +21,7 @@ void UBBMassMonsterDestroyObserver::ConfigureQueries(const TSharedRef<FMassEntit
 	EntityQuery.AddSubsystemRequirement<UBBMassMonsterSpawnSubsystem>(EMassFragmentAccess::ReadWrite);
 }
 
-// 액터를 먼저 반환한 경우까지 포함해 파괴되는 엔티티를 청크 단위로 전달한다.
+// 표현 액터의 교체와 별개로 파괴되는 엔티티만 청크 단위로 전달한다.
 void UBBMassMonsterDestroyObserver::Execute(FMassEntityManager& EntityManager, FMassExecutionContext& Context)
 {
 	EntityQuery.ForEachEntityChunk(Context, [&EntityManager](FMassExecutionContext& Chunk)

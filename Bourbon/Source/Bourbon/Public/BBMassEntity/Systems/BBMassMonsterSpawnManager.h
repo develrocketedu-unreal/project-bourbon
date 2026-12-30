@@ -1,22 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Character/Monster/Mass/BBMassMonsterSpawnSubsystem.h"
+#include "BBMassEntity/Data/Config/BBMassInitialSpawn.h"
+#include "BBMassEntity/Data/Config/BBMassMonsterDefinition.h"
+#include "Bourbon/Generated/Proto/BBProtoEnums.h"
 #include "GameFramework/Actor.h"
+#include "Mass/EntityHandle.h"
 #include "BBMassMonsterSpawnManager.generated.h"
 
-// 플레이어가 준비되면 항목 하나를 주변 일괄 소환 요청 하나로 처리한다.
-USTRUCT(BlueprintType)
-struct BOURBON_API FBBMassInitialSpawn
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Spawn", meta = (ClampMin = "1"))
-	int32 StatsId = 200000;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Spawn", meta = (ClampMin = "0"))
-	int32 SpawnCount = 1;
-};
+class UBBMassMonsterSpawnSubsystem;
 
 // 반환된 요청 번호로 접수한 요청과 최종 생성된 핸들 목록을 연결한다.
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FBBMassMonsterSpawnCompleted, int64, RequestId, int32, StatsId, const TArray<FMassEntityHandle>&, Handles);
@@ -53,6 +45,10 @@ public:
 	// 이 매니저가 소환한 엔티티 중 현재도 유효한 핸들인지 확인한다.
 	UFUNCTION(BlueprintPure, Category = "Monster|Spawn")
 	bool IsSpawnedMonster(FMassEntityHandle Handle) const;
+
+	// 시작점과 끝점이 같으면 구 검사다. Mass 처리 중에는 조회하지 않고 false를 반환한다.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Monster|Collision")
+	bool FindMonstersInSweep(FVector Start, FVector End, float Radius, TArray<FMassEntityHandle>& Handles) const;
 
 	// 생성 알림이 끝난 뒤에도 유효한 엔티티만 요청별로 전달한다.
 	UPROPERTY(BlueprintAssignable, Category = "Monster|Spawn")

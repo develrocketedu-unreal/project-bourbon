@@ -10,6 +10,8 @@
 class AActor;
 class UCanvas;
 struct FBBMonsterLODView;
+struct FMassActorFragment;
+struct FMassRepresentationFragment;
 
 // 플레이 카메라의 몬스터 LOD 판정은 유지하고 게임 화면의 관찰 범위만 넓힌다.
 class FBBMonsterLODDebugCamera final : public FWorldSceneViewExtension
@@ -27,7 +29,7 @@ public:
 	// OOP 몬스터의 실제 LOD 적용 결과를 기록한다.
 	void RecordMonster(const AActor& Monster, bool bOffscreen);
 
-	// 월드의 소환 처리가 끝나면 살아 있는 Mass 몬스터의 현재 위치와 표시 상태를 읽는다.
+	// 월드의 소환 처리가 끝나면 Mass가 계산한 두 LOD와 실제 표현 상태를 읽는다.
 	void RecordMassMonsters(const FBBMonsterLODView& PlayView, float DeltaSeconds);
 
 	// 플레이 화면 경계와 상태별 수량, 메시 숨김 누락 경고를 그린다.
@@ -40,8 +42,34 @@ private:
 	// 로컬 플레이어의 게임 화면에만 관찰용 투영과 경계를 적용할 수 있는지 확인한다.
 	static bool SupportsView(const FSceneView& View);
 
-	// 표현 메시가 없으면 위치만 표시하고, 있으면 시야 밖에서 숨겨졌는지 검사한다.
-	void RecordMassMonster(const FBBMonsterLODView& PlayView, const FVector& Location, const AActor* Body);
+	// 표현 등급과 별개로 현재 적용된 표현, 액터 준비 상태와 누락 여부를 기록한다.
+	void RecordRepresentation(const FVector& Location, const FMassRepresentationFragment& Representation, const FMassActorFragment* ActorInfo, bool bWaitingForLOD);
+
+	// 아직 등급이 없거나 해당 LOD를 사용하지 않는 개체는 별도로 집계한다.
+	struct FBBLODCounts
+	{
+		int32 High = 0;
+		int32 Medium = 0;
+		int32 Low = 0;
+		int32 Off = 0;
+		int32 Unset = 0;
+	};
+
+	struct FBBMassCounts
+	{
+		int32 Total = 0;
+		FBBLODCounts Simulation;
+		FBBLODCounts Visualization;
+		int32 InView = 0;
+		int32 OutsideFrustum = 0;
+		int32 BeyondDistance = 0;
+		int32 HighActors = 0;
+		int32 LowActors = 0;
+		int32 SkinnedInstances = 0;
+		int32 StaticInstances = 0;
+		int32 None = 0;
+		int32 ActiveActors = 0;
+	};
 
 	float ViewScale;
 	int32 ActorInViewCount = 0;
@@ -50,12 +78,11 @@ private:
 
 	// 쿼리만 재사용하고 엔티티 핸들과 프래그먼트 참조는 프레임 사이에 보관하지 않는다.
 	TOptional<FMassEntityQuery> MonsterQuery;
-	int32 MassInViewCount = 0;
-	int32 MassOutsideCount = 0;
-	int32 MassHiddenCount = 0;
-	TArray<FVector> MassWarnings;
-	TArray<FVector> MassPointsInView;
-	TArray<FVector> MassPointsOutside;
+	FBBMassCounts MassCounts;
+	TArray<FVector> EntityOnlyPoints;
+	TArray<FVector> NonePoints;
+	TArray<FVector> PendingPoints;
+	TArray<FVector> MissingActorPoints;
 };
 
 #endif

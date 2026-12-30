@@ -10,9 +10,6 @@ struct BOURBON_API FBBMassMonsterMoveFragment : public FMassFragment
 {
 	GENERATED_BODY()
 	
-	// 3단계에서 연결할 표현 및 충돌용 액터
-	TWeakObjectPtr<AActor> Body;
-
 	// 기본 추적 설정
 	float MoveSpeed = 0.0f;
 	float StopDistance = 0.0f;

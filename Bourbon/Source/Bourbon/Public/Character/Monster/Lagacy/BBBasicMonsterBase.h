@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Developments/LODDebugCamera/BBMonsterLODTarget.h"
 #include "GameFramework/Pawn.h"
 #include "BBBasicMonsterBase.generated.h"
 
@@ -11,7 +12,7 @@ class USkeletalMeshComponent;
 struct FBBMonsterStatsProto;
 
 UCLASS(Blueprintable)
-class BOURBON_API ABBBasicMonsterBase : public APawn
+class BOURBON_API ABBBasicMonsterBase : public APawn, public IBBMonsterLODTarget
 {
 	GENERATED_BODY()
 
@@ -23,10 +24,10 @@ public:
 	virtual UPawnMovementComponent* GetMovementComponent() const override;
 
 	// 카메라 시야 판정에 사용할 캡슐과 메시의 월드 경계를 반환한다.
-	FBox GetMonsterLODBounds() const;
+	virtual FBox GetMonsterLODBounds() const override;
 
 	// 화면 경계를 넘을 때 메시 표시와 시뮬레이션 주기를 함께 전환한다.
-	void ApplyCameraLOD(bool bOffscreen);
+	virtual void ApplyCameraLOD(bool bOffscreen) override;
 
 	// 스포너가 조회한 한 행에서 전투 능력치와 이동 설정을 함께 적용한다.
 	bool TryApplySpawnData(const FBBMonsterStatsProto& Stats);

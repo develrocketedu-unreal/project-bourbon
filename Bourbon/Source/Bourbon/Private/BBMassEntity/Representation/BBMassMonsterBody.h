@@ -18,23 +18,17 @@ public:
 	// 몬스터의 충돌 캡슐과 외형을 표시할 메시를 준비한다.
 	ABBMassMonsterBody();
 
-	// 표현 액터에 대응하는 MassEntity를 연결한다.
-	void BindEntity(FMassEntityHandle _EntityHandle);
-
-	// 액터를 반환하기 전에 엔티티 참조와 오버랩 이벤트를 해제한다.
-	void UnbindEntity();
-
-	// 현재 연결된 MassEntity의 핸들을 반환한다.
+	// 표현이 할당된 동안에만 Mass의 현재 액터 매핑으로 엔티티를 조회한다.
+	UFUNCTION(BlueprintPure, Category = "Monster|Mass")
 	FMassEntityHandle GetEntityHandle() const;
 
 protected:
+	// 기본 객체의 캡슐 치수와 프로필을 보존하고 실제 표현에서는 충돌을 끈다.
+	virtual void PreInitializeComponents() override;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Body")
 	TObjectPtr<UCapsuleComponent> CollisionCapsule;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster|Body")
 	TObjectPtr<USkeletalMeshComponent> MonsterMesh;
-
-private:
-	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Monster|Mass")
-	FMassEntityHandle EntityHandle;
 };

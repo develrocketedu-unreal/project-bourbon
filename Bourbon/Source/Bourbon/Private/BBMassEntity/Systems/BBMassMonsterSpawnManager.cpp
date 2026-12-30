@@ -1,5 +1,6 @@
-#include "Character/Monster/Mass/BBMassMonsterSpawnManager.h"
+#include "BBMassEntity/Systems/BBMassMonsterSpawnManager.h"
 
+#include "BBMassEntity/Systems/BBMassMonsterSpawnSubsystem.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -18,6 +19,7 @@ ABBMassMonsterSpawnManager::ABBMassMonsterSpawnManager()
 	// 기존 근접형 설정을 기본으로 제공하고 매니저마다 Details에서 교체할 수 있게 한다.
 	FBBMassMonsterDefinition& Melee = MonsterDefinitions.Add(EBBMonsterType::Melee);
 	Melee.EntityConfig = TSoftObjectPtr<UMassEntityConfigAsset>(FSoftObjectPath(TEXT("/Game/Blueprints/Character/Monster/Mass/DA_MassMeleeMonster.DA_MassMeleeMonster")));
+	Melee.BodyClass = TSoftClassPtr<AActor>(FSoftObjectPath(TEXT("/Game/Blueprints/Character/Monster/Mass/BP_MassMeleeBody.BP_MassMeleeBody_C")));
 }
 
 // 블루프린트의 첫 요청 전에 레벨 설정을 등록하고 초기 소환을 준비한다.
@@ -101,6 +103,14 @@ bool ABBMassMonsterSpawnManager::IsSpawnedMonster(FMassEntityHandle Handle) cons
 {
 	if (!IsInGameThread() || !SpawnSubsystem) return false;
 	return SpawnSubsystem->IsSpawnedMonster(*this, Handle);
+}
+
+// 선분 또는 구형 범위에 닿은 몬스터를 표현 액터의 존재와 무관하게 찾는다.
+bool ABBMassMonsterSpawnManager::FindMonstersInSweep(FVector Start, FVector End, float Radius, TArray<FMassEntityHandle>& Handles) const
+{
+	Handles.Reset();
+	if (!IsInGameThread() || !SpawnSubsystem) return false;
+	return SpawnSubsystem->FindMonstersInSweep(*this, Start, End, Radius, Handles);
 }
 
 // 매니저가 제거될 때 대기 요청을 취소하고 소유 엔티티만 정리한다.
