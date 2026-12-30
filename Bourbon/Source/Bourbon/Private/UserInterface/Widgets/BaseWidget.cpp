@@ -2,7 +2,6 @@
 
 #include "UserInterface/GameWidgetSubsystem.h"
 #include "UserInterface/ViewModels/Base/ViewModelBase.h"
-#include "Utilities/GameInstanceUtility.h"
 #include "View/MVVMView.h"
 #include "View/MVVMViewClass.h"
 
@@ -68,7 +67,7 @@ void UBaseWidget::SetClosedHandler(FSimpleDelegate Handler)
 
 void UBaseWidget::SelfClose()
 {
-	UGameWidgetSubsystem* WidgetSubsystem = GameInstanceUtility::GetSubsystem<UGameWidgetSubsystem>(GetWorld());
+	UGameWidgetSubsystem* WidgetSubsystem = UGameWidgetSubsystem::Get(GetWorld());
 
 	if (!WidgetSubsystem)
 	{

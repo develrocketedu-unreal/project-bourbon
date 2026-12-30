@@ -5,6 +5,7 @@
 #include "AttributeSet.h"
 #include "HeroAttributeSet.generated.h"
 
+class UGameConfigDataAsset;
 class UHeroConfigDataAsset;
 
 UCLASS()
@@ -13,11 +14,14 @@ class BOURBON_API UHeroAttributeSet : public UAttributeSet
 	GENERATED_BODY()
 
 public:
-	void InitializeFromConfig(const UHeroConfigDataAsset& ConfigDataAsset);
+	void InitializeFromConfig(const UHeroConfigDataAsset& ConfigDataAsset, const UGameConfigDataAsset& GameConfig);
 
 	virtual void PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const override;
 	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
 	virtual void PostAttributeChange(const FGameplayAttribute& Attribute, const float OldValue, const float NewValue) override;
+
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UHeroAttributeSet, ExperiencePickupRange)
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(ExperiencePickupRange)
 
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UHeroAttributeSet, Stamina)
 	GAMEPLAYATTRIBUTE_VALUE_GETTER(Stamina)
@@ -72,6 +76,9 @@ public:
 
 private:
 	UPROPERTY()
+	FGameplayAttributeData ExperiencePickupRange;
+
+	UPROPERTY()
 	FGameplayAttributeData Stamina;
 	UPROPERTY()
 	FGameplayAttributeData MaxStamina;
@@ -108,6 +115,8 @@ private:
 	FGameplayAttributeData PerfectDodgeCharge;
 	UPROPERTY()
 	FGameplayAttributeData ParryCharge;
+
+	GAMEPLAYATTRIBUTE_VALUE_SETTER(ExperiencePickupRange)
 
 	GAMEPLAYATTRIBUTE_VALUE_SETTER(MaxStamina)
 	GAMEPLAYATTRIBUTE_VALUE_SETTER(Stamina)

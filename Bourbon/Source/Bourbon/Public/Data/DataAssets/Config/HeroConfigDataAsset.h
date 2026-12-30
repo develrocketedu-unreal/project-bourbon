@@ -13,6 +13,8 @@ class BOURBON_API UHeroConfigDataAsset : public UCombatConfigDataAsset
 public:
 	const FCombatConfigInfo* GetConfigInfo(EHeroFormType FormType) const;
 
+	float GetExperiencePickupRange() const { return ExperiencePickupRange; }
+
 	float GetMaxStamina() const { return MaxStamina; }
 	float GetStaminaRecoveryDelay() const { return StaminaRecoveryDelay; }
 	float GetStaminaRecoveryInterval() const { return StaminaRecoveryInterval; }
@@ -27,7 +29,6 @@ public:
 	float GetParryWindow() const { return ParryWindow; }
 	float GetParryAngle() const { return ParryAngle; }
 	float GetParryKnockbackDistance() const { return ParryKnockbackDistance; }
-	float GetParryKnockbackDuration() const { return ParryKnockbackDuration; }
 	float GetParryStaminaCost() const { return ParryStaminaCost; }
 	float GetParryCharge() const { return ParryCharge; }
 
@@ -44,6 +45,9 @@ private:
 	FCombatConfigInfo Chicken;
 	UPROPERTY(EditDefaultsOnly, Category = "Forms")
 	FCombatConfigInfo Tyranno;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Experience", meta = (ClampMin = "0.0", Units = "cm"))
+	float ExperiencePickupRange = 200.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Stamina", meta = (ClampMin = "1.0"))
 	float MaxStamina = 100.0f;
@@ -72,8 +76,6 @@ private:
 	float ParryAngle = 90.0f;
 	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.0", Units = "cm"))
 	float ParryKnockbackDistance = 300.0f;
-	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.01", Units = "s"))
-	float ParryKnockbackDuration = 0.3f;
 	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.0"))
 	float ParryStaminaCost = 20.0f;
 	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0.0"))

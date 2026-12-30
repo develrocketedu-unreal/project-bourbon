@@ -122,7 +122,7 @@ void UBBMonsterLODCameraSubsystem::ConfigureCamera(const TArray<FString>& Args, 
 {
 	if (!World || World->bIsTearingDown || World->IsNetMode(NM_DedicatedServer))
 		return;
-	auto* Subsystem = World->GetSubsystem<UBBMonsterLODCameraSubsystem>();
+	auto* Subsystem = UBBMonsterLODCameraSubsystem::Get(World);
 	if (!Subsystem) return;
 
 	// 인자가 없으면 전환하고 잘못된 입력은 기존 카메라에 반영하지 않는다.

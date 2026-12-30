@@ -17,7 +17,6 @@
 #include "MassLODFragments.h"
 #include "MassRepresentationFragments.h"
 #include "MassSpawnerSubsystem.h"
-#include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
 
 namespace
@@ -141,7 +140,7 @@ void UBBMassMonsterSpawnSubsystem::Deinitialize()
 // 첫 등록 시 전투와 이동에 사용할 스탯 행을 월드 캐시에 복사한다.
 void UBBMassMonsterSpawnSubsystem::CacheMonsterStats()
 {
-	UBBProtoSubsystem* ProtoSubsystem = GameInstanceUtility::GetSubsystem<UBBProtoSubsystem>(GetWorld());
+	UBBProtoSubsystem* ProtoSubsystem = UBBProtoSubsystem::Get(GetWorld());
 	if (!ProtoSubsystem || !ProtoSubsystem->TryLoad())
 	{
 		KzLog::LogWarning(TEXT("Mass monster spawning unavailable: failed to load Proto tables."));

@@ -30,7 +30,7 @@ void ABBMassMonsterSpawnManager::BeginPlay()
 	{
 		// 에디터 설정만 전달하고 스탯, 템플릿과 생성된 엔티티는 월드에서 관리한다.
 		const FBBMassMonsterSpawnArea Area{MinSpawnRadius, MaxSpawnRadius, GroundSearchHeight, SpawnClearance, MaxSpawnAttempts};
-		UBBMassMonsterSpawnSubsystem* Subsystem = World->GetSubsystem<UBBMassMonsterSpawnSubsystem>();
+		UBBMassMonsterSpawnSubsystem* Subsystem = UBBMassMonsterSpawnSubsystem::Get(World);
 		if (Subsystem && Subsystem->RegisterSpawner(*this, MonsterDefinitions, Area, FBBMassMonsterSpawnResult::CreateUObject(this, &ABBMassMonsterSpawnManager::HandleSpawnCompleted)))
 			SpawnSubsystem = Subsystem;
 	}

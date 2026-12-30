@@ -8,9 +8,10 @@
 #include "Developments/CombatTest/CombatTestUtility.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
-#include "Kismet/GameplayStatics.h"
+#include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Utilities/CombatUtility.h"
+#include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
 
 namespace
@@ -18,6 +19,7 @@ namespace
 	constexpr float SpearReach = 100.0f;
 	constexpr float ThrustHalfWidth = 18.0f;
 	constexpr float SpearHeight = 40.0f;
+	constexpr float BodyRadius = 27.0f;
 	const FVector ReadyColor(1.0f, 0.62f, 0.04f);
 }
 
@@ -28,12 +30,10 @@ AMovingMeleeTestActor::AMovingMeleeTestActor()
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
-	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
 	Base = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Base"));
 	CombatTestUtility::ConfigureShape(Base, RootComponent, Cylinder.Object, FVector(0.0f, 0.0f, 7.0f), FVector(0.8f, 0.8f, 0.14f));
-	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
-	CombatTestUtility::ConfigureShape(Body, RootComponent, Cylinder.Object, FVector(0.0f, 0.0f, 46.0f), FVector(0.54f, 0.54f, 0.64f));
+	CombatTestUtility::ConfigureShape(Body, RootComponent, Cylinder.Object, FVector(0.0f, 0.0f, 46.0f), FVector(BodyRadius / 50.0f, BodyRadius / 50.0f, 0.64f));
 
 	Shaft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Shaft"));
 	CombatTestUtility::ConfigureShape(Shaft, RootComponent, Cylinder.Object, FVector(20.0f, 0.0f, SpearHeight), FVector(0.1f, 0.1f, 1.0f));
@@ -60,7 +60,7 @@ void AMovingMeleeTestActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	AHeroCharacter* HeroCharacter = GameInstanceUtility::GetHeroCharacter(GetWorld(), false);
 	if (!HeroCharacter)
 	{
 		return;
@@ -194,10 +194,37 @@ void AMovingMeleeTestActor::UpdateKnockback(const float DeltaSeconds)
 	const float Step = FMath::Min(DeltaSeconds, KnockbackTimeRemaining);
 	KnockbackTimeRemaining -= Step;
 
-	FHitResult Hit;
-	AddActorWorldOffset(KnockbackVelocity * Step, true, &Hit);
-	if (Hit.bBlockingHit)
+	const FVector Start = Body->GetComponentLocation();
+	const FVector Delta = KnockbackVelocity * Step;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(Knockback), false, this);
+	const FCollisionShape Shape = FCollisionShape::MakeSphere(BodyRadius * GetActorScale3D().GetAbsMax());
+	TArray<FHitResult> HitArray;
+	GetWorld()->SweepMultiByObjectType(HitArray, Start, Start + Delta, FQuat::Identity, FCollisionObjectQueryParams(MonsterChannel), Shape, Params);
+
+	ACombatTestEnemy* FirstEnemy = nullptr;
+	float HitTime = 1.0f;
+	for (const FHitResult& Hit : HitArray)
 	{
-		KnockbackTimeRemaining = 0.0f;
+		ACombatTestEnemy* Enemy = Cast<ACombatTestEnemy>(Hit.GetActor());
+		if (IsValid(Enemy) && (!FirstEnemy || Hit.Time < HitTime))
+		{
+			FirstEnemy = Enemy;
+			HitTime = Hit.Time;
+		}
 	}
+
+	AddActorWorldOffset(Delta * HitTime);
+	if (!FirstEnemy)
+	{
+		return;
+	}
+
+	KnockbackTimeRemaining = 0.0f;
+	if (AMovingMeleeTestActor* MovingEnemy = Cast<AMovingMeleeTestActor>(FirstEnemy))
+	{
+		// Two incoming knockbacks share a single impact.
+		MovingEnemy->KnockbackTimeRemaining = 0.0f;
+	}
+
+	CombatUtility::ResolveKnockbackCollision(FCombatUnit(this), FCombatUnit(FirstEnemy), KnockbackVelocity.Size());
 }

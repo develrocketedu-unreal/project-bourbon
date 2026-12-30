@@ -1,7 +1,6 @@
 #include "Logic/Main/MainLevelFlow.h"
 
 #include "Data/GameProfile/GameProfileSubsystem.h"
-#include "Utilities/GameInstanceUtility.h"
 
 AMainLevelFlow::AMainLevelFlow()
 {
@@ -21,7 +20,7 @@ void AMainLevelFlow::InitializeLevel(const FOnLevelInitialized OnCompleted)
 
 #endif
 
-	UGameProfileSubsystem* ProfileSubsystem = GameInstanceUtility::GetSubsystem<UGameProfileSubsystem>(World);
+	UGameProfileSubsystem* ProfileSubsystem = UGameProfileSubsystem::Get(World);
 
 	if (!ProfileSubsystem || !ProfileSubsystem->TryLoadGameProfile())
 	{

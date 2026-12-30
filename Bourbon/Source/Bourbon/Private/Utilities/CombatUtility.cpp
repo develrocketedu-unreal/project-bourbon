@@ -4,8 +4,11 @@
 #include "AbilitySystemGlobals.h"
 #include "Combat/Attributes/HeroAttributeSet.h"
 #include "Combat/Tags/CombatGameplayTags.h"
+#include "Data/DataAssets/Config/GameConfigDataAsset.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "MassEntitySubsystem.h"
+#include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
 
 namespace
@@ -94,6 +97,28 @@ FCombatHitResult CombatUtility::ResolveHit(const UWorld* World, const FCombatHit
 	}
 
 	return FCombatHitResult(ECombatHitType::Hit, FMath::Max(0.0f, HitContext.GetAttackPower()));
+}
+
+void CombatUtility::ResolveKnockbackCollision(const FCombatUnit& KnockedBackUnit, const FCombatUnit& OtherUnit, const float Speed)
+{
+	AActor* KnockedBackActor = KnockedBackUnit.GetActor();
+	AActor* OtherActor = OtherUnit.GetActor();
+
+	if (!KnockedBackActor || !OtherActor || KnockedBackActor == OtherActor || Speed <= 0.0f)
+	{
+		return;
+	}
+
+	const UGameConfigDataAsset* GameConfig = GameInstanceUtility::GetGameConfigDataAsset(KnockedBackActor->GetWorld());
+	if (!GameConfig || GameConfig->GetKnockbackDamagePerMeterPerSecond() <= 0.0f)
+	{
+		return;
+	}
+
+	const float Damage = Speed * 0.01f * GameConfig->GetKnockbackDamagePerMeterPerSecond();
+
+	UGameplayStatics::ApplyDamage(OtherActor, Damage, nullptr, KnockedBackActor, nullptr);
+	UGameplayStatics::ApplyDamage(KnockedBackActor, Damage, nullptr, OtherActor, nullptr);
 }
 
 bool CombatUtility::IsValidTarget(const UWorld* World, const FCombatUnit& Target)

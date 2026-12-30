@@ -4,6 +4,7 @@
 #include "Developments/LODDebugCamera/BBMonsterLODView.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
+#include "Utilities/SubsystemGetter.h"
 #include "BBMonsterLODCameraSubsystem.generated.h"
 
 class FBBMonsterLODDebugCamera;
@@ -15,6 +16,8 @@ class UBBMonsterLODCameraSubsystem final : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	SUBSYSTEM_GETTER()
+
 	// 플레이어 카메라를 사용하는 게임 월드에만 생성한다.
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 

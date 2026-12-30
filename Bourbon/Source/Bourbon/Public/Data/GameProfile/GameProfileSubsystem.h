@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Utilities/SubsystemGetter.h"
 #include "GameProfileSubsystem.generated.h"
 
 class UGameProfile;
@@ -12,6 +13,8 @@ class BOURBON_API UGameProfileSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	SUBSYSTEM_GETTER()
+
 	bool TryCreateGameProfile();
 	bool TryLoadGameProfile();
 	bool HasStoredProfile() const;

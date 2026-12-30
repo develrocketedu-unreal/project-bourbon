@@ -1,7 +1,6 @@
 #include "Logic/Title/TitleLevelFlow.h"
 
 #include "Data/GameProfile/GameProfileSubsystem.h"
-#include "Utilities/GameInstanceUtility.h"
 
 ATitleLevelFlow::ATitleLevelFlow()
 {
@@ -15,7 +14,7 @@ void ATitleLevelFlow::InitializeLevel(const FOnLevelInitialized OnCompleted)
 	const bool bSuccess = HandleMoveToNextLevel(true);
 	/*----*/
 
-	// UGameWidgetSubsystem* WidgetSubsystem = GameInstanceUtility::GetSubsystem<UGameWidgetSubsystem>(this);
+	// UGameWidgetSubsystem* WidgetSubsystem = UGameWidgetSubsystem::Get(GetWorld());
 	//
 	// if (!WidgetSubsystem)
 	// {
@@ -41,7 +40,7 @@ void ATitleLevelFlow::InitializeLevel(const FOnLevelInitialized OnCompleted)
 // ReSharper disable once CppMemberFunctionMayBeConst
 bool ATitleLevelFlow::HandleMoveToNextLevel(const bool NeedToNewAccount)
 {
-	UGameProfileSubsystem* ProfileSubsystem = GameInstanceUtility::GetSubsystem<UGameProfileSubsystem>(GetWorld());
+	UGameProfileSubsystem* ProfileSubsystem = UGameProfileSubsystem::Get(GetWorld());
 
 	if (!ProfileSubsystem)
 	{

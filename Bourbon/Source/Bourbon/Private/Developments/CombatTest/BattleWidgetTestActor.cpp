@@ -1,7 +1,6 @@
 #include "Developments/CombatTest/BattleWidgetTestActor.h"
 
 #include "Character/Hero/HeroCharacter.h"
-#include "GameFramework/PlayerController.h"
 #include "UserInterface/GameWidgetSubsystem.h"
 #include "UserInterface/ViewModels/Battle/BattleViewModel.h"
 #include "UserInterface/Widgets/Battle/BattleWidget.h"
@@ -12,11 +11,9 @@ void ABattleWidgetTestActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	const APlayerController* PlayerController = GameInstanceUtility::GetFirstLocalPlayerController<APlayerController>(GetWorld());
-	AHeroCharacter* HeroCharacter = IsValid(PlayerController) ? PlayerController->GetPawn<AHeroCharacter>() : nullptr;
+	AHeroCharacter* HeroCharacter = GameInstanceUtility::GetHeroCharacter(GetWorld());
 	if (!HeroCharacter)
 	{
-		KzLog::LogError(TEXT("Cannot open BattleWidget. The local player has no HeroCharacter."));
 		return;
 	}
 
@@ -27,7 +24,7 @@ void ABattleWidgetTestActor::BeginPlay()
 		return;
 	}
 
-	UGameWidgetSubsystem* WidgetSubsystem = GameInstanceUtility::GetSubsystem<UGameWidgetSubsystem>(GetWorld());
+	UGameWidgetSubsystem* WidgetSubsystem = UGameWidgetSubsystem::Get(GetWorld());
 	if (!WidgetSubsystem)
 	{
 		return;
@@ -56,9 +53,7 @@ void ABattleWidgetTestActor::CloseBattleWidget()
 {
 	if (BattleViewModel)
 	{
-		const APlayerController* PlayerController = GameInstanceUtility::GetFirstLocalPlayerController<APlayerController>(GetWorld());
-		AHeroCharacter* HeroCharacter = IsValid(PlayerController) ? PlayerController->GetPawn<AHeroCharacter>() : nullptr;
-		if (HeroCharacter)
+		if (AHeroCharacter* HeroCharacter = GameInstanceUtility::GetHeroCharacter(GetWorld(), false))
 		{
 			BattleViewModel->Deinitialize(*HeroCharacter->GetAbilitySystemComponent());
 		}
@@ -68,7 +63,7 @@ void ABattleWidgetTestActor::CloseBattleWidget()
 
 	if (BattleWidget)
 	{
-		if (UGameWidgetSubsystem* WidgetSubsystem = GameInstanceUtility::GetSubsystem<UGameWidgetSubsystem>(GetWorld(), false))
+		if (UGameWidgetSubsystem* WidgetSubsystem = UGameWidgetSubsystem::Get(GetWorld(), false))
 		{
 			WidgetSubsystem->Destroy(BattleWidget);
 		}

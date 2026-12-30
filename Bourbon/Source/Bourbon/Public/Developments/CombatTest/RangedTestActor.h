@@ -1,14 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "Developments/CombatTest/CombatTestEnemy.h"
 #include "RangedTestActor.generated.h"
 
 class AHeroCharacter;
 class UStaticMeshComponent;
 
 UCLASS()
-class BOURBON_API ARangedTestActor : public AActor
+class BOURBON_API ARangedTestActor : public ACombatTestEnemy
 {
 	GENERATED_BODY()
 
@@ -25,9 +25,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Combat Test")
 	TObjectPtr<UStaticMeshComponent> Base;
-
-	UPROPERTY(VisibleAnywhere, Category = "Combat Test")
-	TObjectPtr<UStaticMeshComponent> Body;
 
 	UPROPERTY(VisibleAnywhere, Category = "Combat Test")
 	TObjectPtr<UStaticMeshComponent> Barrel;

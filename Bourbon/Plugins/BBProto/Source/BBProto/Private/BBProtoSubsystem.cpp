@@ -2,6 +2,21 @@
 #include "BBProtoModule.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+
+UBBProtoSubsystem* UBBProtoSubsystem::Get(const UWorld* World, const bool ShowLog, const std::source_location& Location)
+{
+	UBBProtoSubsystem* Subsystem = UGameInstance::GetSubsystem<UBBProtoSubsystem>(World ? World->GetGameInstance() : nullptr);
+
+	if (!Subsystem && ShowLog)
+	{
+		const FString FileName = UTF8_TO_TCHAR(Location.file_name());
+		UE_LOG(LogBBProto, Error, TEXT("BBProtoSubsystem is unavailable in %s. [%s:%u]"), *GetNameSafe(World), *FileName, Location.line());
+	}
+
+	return Subsystem;
+}
 
 void UBBProtoSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {

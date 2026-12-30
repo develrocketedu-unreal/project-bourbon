@@ -25,6 +25,9 @@ public:
 
 	const UHeroAttributeSet* GetHeroAttributeSet() const { return HeroAttributeSet; }
 
+	int32 GetExperience() const { return Experience; }
+	void AddExperience(int32 Amount);
+
 	float GetStamina() const;
 	float GetMaxStamina() const;
 	bool CheckStaminaCost(const FGameplayTagContainer& AbilityTags, FGameplayTagContainer* OptionalRelevantTags) const;
@@ -49,6 +52,9 @@ private:
 
 	UPROPERTY(Transient)
 	EHeroFormType CurrentHeroFormType = EHeroFormType::Chicken;
+
+	UPROPERTY(Transient)
+	int32 Experience = 0;
 
 	TMap<FGameplayTag, FGameplayAbilitySpecHandle> AbilityHandleMap;
 

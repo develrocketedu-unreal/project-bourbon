@@ -8,10 +8,10 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Utilities/CombatUtility.h"
+#include "Utilities/GameInstanceUtility.h"
 
 namespace
 {
@@ -27,11 +27,9 @@ AMeleeTestActor::AMeleeTestActor()
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 
 	Base = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Base"));
 	CombatTestUtility::ConfigureShape(Base, RootComponent, Cylinder.Object, FVector(0.0f, 0.0f, 7.0f), FVector(0.94f, 0.94f, 0.14f));
-	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	CombatTestUtility::ConfigureShape(Body, RootComponent, Cube.Object, FVector(0.0f, 0.0f, 48.0f), FVector(0.58f, 0.58f, 0.68f));
 
 	HammerPivot = CreateDefaultSubobject<USceneComponent>(TEXT("HammerPivot"));
@@ -58,7 +56,7 @@ void AMeleeTestActor::BeginPlay()
 
 void AMeleeTestActor::PrepareStrike()
 {
-	const AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const AHeroCharacter* HeroCharacter = GameInstanceUtility::GetHeroCharacter(GetWorld(), false);
 	if (!HeroCharacter)
 	{
 		return;
@@ -108,7 +106,7 @@ void AMeleeTestActor::Tick(float DeltaSeconds)
 
 void AMeleeTestActor::Strike()
 {
-	AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	AHeroCharacter* HeroCharacter = GameInstanceUtility::GetHeroCharacter(GetWorld(), false);
 	if (!HeroCharacter)
 	{
 		return;

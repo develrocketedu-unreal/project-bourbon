@@ -1,10 +1,13 @@
 #include "Combat/Attributes/HeroAttributeSet.h"
 
 #include "AbilitySystemComponent.h"
+#include "Data/DataAssets/Config/GameConfigDataAsset.h"
 #include "Data/DataAssets/Config/HeroConfigDataAsset.h"
 
-void UHeroAttributeSet::InitializeFromConfig(const UHeroConfigDataAsset& ConfigDataAsset)
+void UHeroAttributeSet::InitializeFromConfig(const UHeroConfigDataAsset& ConfigDataAsset, const UGameConfigDataAsset& GameConfig)
 {
+	SetExperiencePickupRange(ConfigDataAsset.GetExperiencePickupRange());
+
 	SetMaxStamina(ConfigDataAsset.GetMaxStamina());
 	SetStamina(GetMaxStamina());
 	SetStaminaRecoveryDelay(ConfigDataAsset.GetStaminaRecoveryDelay());
@@ -17,8 +20,10 @@ void UHeroAttributeSet::InitializeFromConfig(const UHeroConfigDataAsset& ConfigD
 
 	SetParryWindow(ConfigDataAsset.GetParryWindow());
 	SetParryAngle(ConfigDataAsset.GetParryAngle());
-	SetParryKnockbackDistance(ConfigDataAsset.GetParryKnockbackDistance());
-	SetParryKnockbackDuration(ConfigDataAsset.GetParryKnockbackDuration());
+	// Keep the duration fixed so distance upgrades also increase impact speed.
+	const float BaseDistance = ConfigDataAsset.GetParryKnockbackDistance();
+	SetParryKnockbackDistance(BaseDistance);
+	SetParryKnockbackDuration(BaseDistance / GameConfig.GetBaseKnockbackSpeed());
 	SetParryStaminaCost(ConfigDataAsset.GetParryStaminaCost());
 
 	SetMaxUltimateCharge(ConfigDataAsset.GetMaxUltimateCharge());
@@ -44,6 +49,8 @@ const TMap<FGameplayAttribute, UHeroAttributeSet::FAttributeClampRule>& UHeroAtt
 {
 	static const TMap<FGameplayAttribute, FAttributeClampRule> ClampRuleMap =
 	{
+		{ GetExperiencePickupRangeAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
+
 		{ GetStaminaAttribute(), { .MinValue = 0.0f, .MaxAttribute = GetMaxStaminaAttribute() } },
 		{ GetMaxStaminaAttribute(), { .MinValue = 1.0f, .MaxAttribute = {}} },
 		{ GetStaminaRecoveryDelayAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
@@ -57,7 +64,7 @@ const TMap<FGameplayAttribute, UHeroAttributeSet::FAttributeClampRule>& UHeroAtt
 		{ GetParryWindowAttribute(), { .MinValue = 0.001f, .MaxAttribute = {}} },
 		{ GetParryAngleAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
 		{ GetParryKnockbackDistanceAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
-		{ GetParryKnockbackDurationAttribute(), { .MinValue = 0.01f, .MaxAttribute = {}} },
+		{ GetParryKnockbackDurationAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
 		{ GetParryStaminaCostAttribute(), { .MinValue = 0.0f, .MaxAttribute = {}} },
 
 		{ GetUltimateChargeAttribute(), { .MinValue = 0.0f, .MaxAttribute = GetMaxUltimateChargeAttribute() } },

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
 #include "Logic/Common/LevelFlow.h"
 #include "GameWorldSettings.generated.h"
@@ -11,13 +10,7 @@ class BOURBON_API AGameWorldSettings : public AWorldSettings
 	GENERATED_BODY()
 
 public:
-	template <typename TLevelFlow>
-	static TLevelFlow* GetLevelFlow(const UWorld* World)
-	{
-		const AGameWorldSettings* WorldSettings = World ? Cast<AGameWorldSettings>(World->GetWorldSettings()) : nullptr;
-	
-		return WorldSettings && IsValid(WorldSettings->LevelFlow) ? Cast<TLevelFlow>(WorldSettings->LevelFlow.Get()) : nullptr;
-	}
+	ALevelFlow* GetLevelFlow() const { return LevelFlow; }
 
 private:
 	UPROPERTY(EditInstanceOnly, Category = "Level Flow")

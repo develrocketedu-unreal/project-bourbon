@@ -19,3 +19,9 @@ enum class ECombatHitType : uint8
 	PerfectDodge,
 	Parry
 };
+
+UENUM(BlueprintType)
+enum class EDropItemType : uint8
+{
+	Experience
+};

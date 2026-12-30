@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Utilities/SubsystemGetter.h"
 #include "MapTravelSubsystem.generated.h"
 
 class ULevelProfileDataAsset;
@@ -14,6 +15,8 @@ class BOURBON_API UMapTravelSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	SUBSYSTEM_GETTER()
+
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 

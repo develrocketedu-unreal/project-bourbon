@@ -2,11 +2,10 @@
 
 #include "UserInterface/GameWidgetSubsystem.h"
 #include "UserInterface/Widgets/Common/ConfirmationWidget.h"
-#include "Utilities/GameInstanceUtility.h"
 
 bool FCommonUtility::TryOpenConfirmation(UWorld* World, const EConfirmationType ConfirmationType, FConfirmationResult::FDelegate ResultHandler)
 {
-	UGameWidgetSubsystem* WidgetSubsystem = GameInstanceUtility::GetSubsystem<UGameWidgetSubsystem>(World);
+	UGameWidgetSubsystem* WidgetSubsystem = UGameWidgetSubsystem::Get(World);
 
 	if (!WidgetSubsystem)
 	{
