@@ -3,6 +3,7 @@
 #include "Abilities/GameplayAbility.h"
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Combat/Attributes/CombatAttributeSet.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Data/DataAssets/Config/CombatConfigDataAsset.h"
@@ -12,6 +13,7 @@
 ACombatCharacter::ACombatCharacter()
 {
 	AbilitySystemComponent = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
+	CombatAttributeSet = CreateDefaultSubobject<UCombatAttributeSet>(TEXT("CombatAttributeSet"));
 }
 
 void ACombatCharacter::BeginPlay()
@@ -21,12 +23,21 @@ void ACombatCharacter::BeginPlay()
 	AbilitySystemComponent->InitAbilityActorInfo(this, this);
 }
 
-void ACombatCharacter::ApplyCombatConfig(const UCombatConfigDataAsset& ConfigDataAsset)
+void ACombatCharacter::InitializeCombatAttributes(const UCombatConfigDataAsset& ConfigDataAsset) const
 {
-	GetCapsuleComponent()->SetCapsuleSize(ConfigDataAsset.GetCapsuleRadius(), ConfigDataAsset.GetCapsuleHalfHeight());
+	AbilitySystemComponent->SetNumericAttributeBase(UCombatAttributeSet::GetMaxHealthAttribute(), ConfigDataAsset.GetMaxHealth());
+	AbilitySystemComponent->SetNumericAttributeBase(UCombatAttributeSet::GetAttackPowerAttribute(), ConfigDataAsset.GetAttackPower());
+	AbilitySystemComponent->SetNumericAttributeBase(UCombatAttributeSet::GetDefenseAttribute(), ConfigDataAsset.GetDefense());
 
-	ApplyMeshData(ConfigDataAsset);
-	ApplyMovementData(ConfigDataAsset);
+	AbilitySystemComponent->SetNumericAttributeBase(UCombatAttributeSet::GetHealthAttribute(), CombatAttributeSet->GetMaxHealth());
+}
+
+void ACombatCharacter::ApplyCombatForm(const FCombatConfigInfo& ConfigInfo)
+{
+	GetCapsuleComponent()->SetCapsuleSize(ConfigInfo.GetCapsuleRadius(), ConfigInfo.GetCapsuleHalfHeight());
+
+	ApplyMeshData(ConfigInfo);
+	ApplyMovementData(ConfigInfo);
 
 	for (const FGameplayAbilitySpecHandle AbilitySpecHandle : ConfigAbilityHandleArray)
 	{
@@ -35,32 +46,32 @@ void ACombatCharacter::ApplyCombatConfig(const UCombatConfigDataAsset& ConfigDat
 
 	ConfigAbilityHandleArray.Reset();
 
-	for (const TSubclassOf<UGameplayAbility>& AbilityClass : ConfigDataAsset.GetCombatAbilityArray())
+	for (const TSubclassOf<UGameplayAbility>& AbilityClass : ConfigInfo.GetCombatAbilityArray())
 	{
 		RegisterConfigAbility(AbilityClass);
 	}
 }
 
-void ACombatCharacter::ApplyMeshData(const UCombatConfigDataAsset& ConfigDataAsset)
+void ACombatCharacter::ApplyMeshData(const FCombatConfigInfo& ConfigInfo)
 {
 	USkeletalMeshComponent* MeshComponent = GetMesh();
 
-	MeshComponent->SetSkeletalMesh(ConfigDataAsset.GetSkeletalMesh());
+	MeshComponent->SetSkeletalMesh(ConfigInfo.GetSkeletalMesh());
 	MeshComponent->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
-	MeshComponent->SetAnimInstanceClass(ConfigDataAsset.GetAnimInstanceClass());
+	MeshComponent->SetAnimInstanceClass(ConfigInfo.GetAnimInstanceClass());
 
 	CacheInitialMeshOffset(MeshComponent->GetRelativeLocation(), MeshComponent->GetRelativeRotation());
 }
 
-void ACombatCharacter::ApplyMovementData(const UCombatConfigDataAsset& ConfigDataAsset) const
+void ACombatCharacter::ApplyMovementData(const FCombatConfigInfo& ConfigInfo) const
 {
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 
-	Movement->MaxWalkSpeed = ConfigDataAsset.GetMaxWalkSpeed();
-	Movement->MaxAcceleration = ConfigDataAsset.GetMaxAcceleration();
-	Movement->BrakingDecelerationWalking = ConfigDataAsset.GetBrakingDecelerationWalking();
-	Movement->RotationRate.Yaw = ConfigDataAsset.GetRotationRate();
-	Movement->MaxStepHeight = ConfigDataAsset.GetMaxStepHeight();
+	Movement->MaxWalkSpeed = ConfigInfo.GetMaxWalkSpeed();
+	Movement->MaxAcceleration = ConfigInfo.GetMaxAcceleration();
+	Movement->BrakingDecelerationWalking = ConfigInfo.GetBrakingDecelerationWalking();
+	Movement->RotationRate.Yaw = ConfigInfo.GetRotationRate();
+	Movement->MaxStepHeight = ConfigInfo.GetMaxStepHeight();
 }
 
 FGameplayAbilitySpecHandle ACombatCharacter::RegisterConfigAbility(const TSubclassOf<UGameplayAbility> AbilityClass)

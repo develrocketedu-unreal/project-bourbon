@@ -1,8 +1,8 @@
 #include "Combat/Abilities/Hero/ParryAbility.h"
 
 #include "Character/GameAnimInstance.h"
+#include "Combat/Attributes/HeroAttributeSet.h"
 #include "Combat/Tags/CombatGameplayTags.h"
-#include "Data/DataAssets/Config/HeroConfigDataAsset.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Utilities/KzLog.h"
 
@@ -23,17 +23,22 @@ bool UParryAbility::CanActivateAbility(const FGameplayAbilitySpecHandle AbilityS
 
 void UParryAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpecHandle, const FGameplayAbilityActorInfo* AbilityActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData*)
 {
-	const UHeroConfigDataAsset* ConfigDataAsset = GetHeroConfigDataAsset();
+	const UHeroAttributeSet* Attributes = GetHeroAttributeSet();
 	UCharacterMovementComponent* Movement = Cast<UCharacterMovementComponent>(AbilityActorInfo->MovementComponent.Get());
 
-	if (!ConfigDataAsset || !Movement)
+	if (!Attributes || !Movement)
 	{
+		if (!Movement)
+		{
+			KzLog::LogError(TEXT("Cannot parry. CharacterMovementComponent is unavailable."));
+		}
+
 		EndAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo, true, true);
 
 		return;
 	}
 
-	const float ParryWindow = ConfigDataAsset->GetParryWindow();
+	const float ParryWindow = Attributes->GetParryWindow();
 
 	if (!CommitAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo))
 	{
@@ -61,9 +66,9 @@ void UParryAbility::HandleWindowExpired()
 	K2_EndAbility();
 }
 
-void UParryAbility::HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroConfigDataAsset& ConfigDataAsset)
+void UParryAbility::HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroAttributeSet& Attributes)
 {
-	ChargeUltimate(ConfigDataAsset.GetParryCharge(), ConfigDataAsset.GetMaxUltimateCharge());
+	ChargeUltimate(Attributes.GetParryCharge());
 
 	KzLog::LogInfo(TEXT("Parry success - Target=%s, Attacker=%s, AttackPower=%.2f"), *GetNameSafe(EventData.Target.Get()), *GetNameSafe(EventData.Instigator.Get()), EventData.EventMagnitude);
 }

@@ -43,17 +43,28 @@ void ARangedTestActor::BeginPlay()
 #endif
 }
 
+const AHeroCharacter* ARangedTestActor::GetHeroInRange() const
+{
+	const AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!HeroCharacter || FVector::DistSquared2D(GetActorLocation(), HeroCharacter->GetActorLocation()) > FMath::Square(AttackRange))
+	{
+		return nullptr;
+	}
+
+	return HeroCharacter;
+}
+
 void ARangedTestActor::Aim()
 {
-	const AHeroCharacter* Hero = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-	if (!Hero)
+	const AHeroCharacter* HeroCharacter = GetHeroInRange();
+	if (!HeroCharacter)
 	{
 		return;
 	}
 
 	// Lock the shot to the telegraphed direction so the player can sidestep it.
 	const FVector Origin = GetActorLocation() + FVector::UpVector * MuzzleHeight;
-	const FVector Direction = (Hero->GetActorLocation() - Origin).GetSafeNormal2D();
+	const FVector Direction = (HeroCharacter->GetActorLocation() - Origin).GetSafeNormal2D();
 	if (Direction.IsNearlyZero())
 	{
 		return;
@@ -67,19 +78,31 @@ void ARangedTestActor::Aim()
 		return;
 	}
 
-	const float Distance = FVector::Dist2D(Origin, Hero->GetActorLocation());
+	const float Distance = FVector::Dist2D(Origin, HeroCharacter->GetActorLocation());
 	DrawDebugDirectionalArrow(GetWorld(), Origin, Origin + Direction * Distance, 35.0f, FColor::Red, false, Delay, 0, 3.0f);
 	GetWorldTimerManager().SetTimer(FireTimer, this, &ARangedTestActor::Fire, Delay, false);
 }
 
 void ARangedTestActor::Fire()
 {
+	if (!GetHeroInRange())
+	{
+		return;
+	}
+
 	const FVector Origin = Barrel->GetComponentLocation() + GetActorForwardVector() * ATestProjectile::ProjectileRadius;
+	const float TravelDistance = AttackRange - FVector::Dist2D(GetActorLocation(), Origin);
+	if (TravelDistance <= 0.0f)
+	{
+		return;
+	}
+
 	const FTransform Transform(GetActorRotation(), Origin);
 	ATestProjectile* Projectile = GetWorld()->SpawnActorDeferred<ATestProjectile>(
 		ATestProjectile::StaticClass(), Transform, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (Projectile)
 	{
+		Projectile->InitialLifeSpan = TravelDistance / ProjectileSpeed;
 		Projectile->InitializeShot(ProjectileSpeed, AttackPower, bCanParry);
 		Projectile->FinishSpawning(Transform);
 	}

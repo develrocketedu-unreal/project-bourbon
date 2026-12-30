@@ -10,6 +10,7 @@
 #include <source_location>
 
 class AHeroCharacter;
+class UHeroConfigDataAsset;
 
 namespace GameInstanceUtility
 {
@@ -26,6 +27,7 @@ namespace GameInstanceUtility
 	const UProjectGameInstance* GetProjectGameInstance(const UWorld* World, const bool ShowLog = true, const std::source_location& Location = std::source_location::current());
 
 	const UConfigRegistryDataAsset* GetConfigRegistryDataAsset(const UWorld* World, const bool ShowLog = true, const std::source_location& Location = std::source_location::current());
+	const UHeroConfigDataAsset* GetHeroConfigDataAsset(const UWorld* World, const bool ShowLog = true, const std::source_location& Location = std::source_location::current());
 }
 
 template <typename TController>

@@ -47,15 +47,15 @@ void ATestProjectile::InitializeShot(float Speed, float InAttackPower, bool bInC
 void ATestProjectile::OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent,
 	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	AHeroCharacter* Hero = Cast<AHeroCharacter>(OtherActor);
-	if (!Hero || OtherComponent != Hero->GetCapsuleComponent() || IsActorBeingDestroyed())
+	AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(OtherActor);
+	if (!HeroCharacter || IsActorBeingDestroyed() || OtherComponent != HeroCharacter->GetCapsuleComponent())
 	{
 		return;
 	}
 
 	SetActorEnableCollision(false);
-	const FCombatHitContext HitContext(FCombatUnit(GetOwner()), FCombatUnit(Hero), AttackPower, GetActorForwardVector(), bCanParry);
-	CombatTestUtility::ShowHitResult(*Hero, CombatUtility::ResolveHit(GetWorld(), HitContext), TEXT("RangedTestActor"));
+	const FCombatHitContext HitContext(FCombatUnit(GetOwner()), FCombatUnit(HeroCharacter), AttackPower, GetActorForwardVector(), bCanParry);
+	CombatTestUtility::ShowHitResult(*HeroCharacter, CombatUtility::ResolveHit(GetWorld(), HitContext), TEXT("RangedTestActor"));
 	Destroy();
 }
 

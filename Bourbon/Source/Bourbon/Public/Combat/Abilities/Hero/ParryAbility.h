@@ -16,6 +16,6 @@ public:
 
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpecHandle, const FGameplayAbilityActorInfo* AbilityActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData*) override;
-	virtual void HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroConfigDataAsset& ConfigDataAsset) override;
+	virtual void HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroAttributeSet& Attributes) override;
 	virtual void HandleWindowExpired() override;
 };

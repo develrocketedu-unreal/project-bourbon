@@ -14,6 +14,6 @@ public:
 	const UHeroConfigDataAsset* GetHeroConfigDataAsset() const { return HeroConfigDataAsset; }
 
 private:
-	UPROPERTY(EditDefaultsOnly, Category = "Hero", meta = (Categories = "Hero"))
+	UPROPERTY(EditDefaultsOnly, Category = "Hero")
 	TObjectPtr<UHeroConfigDataAsset> HeroConfigDataAsset;
 };

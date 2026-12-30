@@ -1,5 +1,7 @@
 #include "Utilities/GameInstanceUtility.h"
 
+#include "Data/DataAssets/ConfigRegistryDataAsset.h"
+
 UProjectGameInstance* GameInstanceUtility::GetProjectGameInstance(UWorld* World, const bool ShowLog, const std::source_location& Location)
 {
 	UProjectGameInstance* GameInstance = Cast<UProjectGameInstance>(World->GetGameInstance());
@@ -26,8 +28,24 @@ const UProjectGameInstance* GameInstanceUtility::GetProjectGameInstance(const UW
 
 const UConfigRegistryDataAsset* GameInstanceUtility::GetConfigRegistryDataAsset(const UWorld* World, const bool ShowLog, const std::source_location& Location)
 {
-	const UProjectGameInstance* GameInstance = GetProjectGameInstance(World);
-	const UConfigRegistryDataAsset* RegistryDataAsset = GameInstance ? GameInstance->GetConfigRegistryDataAsset() : nullptr;
+	if (!World)
+	{
+		if (ShowLog)
+		{
+			KzLog::LogError(TEXT("Cannot retrieve ConfigRegistryDataAsset. World is unavailable."), Location);
+		}
+
+		return nullptr;
+	}
+
+	const UProjectGameInstance* GameInstance = GetProjectGameInstance(World, ShowLog, Location);
+
+	if (!GameInstance)
+	{
+		return nullptr;
+	}
+
+	const UConfigRegistryDataAsset* RegistryDataAsset = GameInstance->GetConfigRegistryDataAsset();
 
 	if (!RegistryDataAsset && ShowLog)
 	{
@@ -35,4 +53,23 @@ const UConfigRegistryDataAsset* GameInstanceUtility::GetConfigRegistryDataAsset(
 	}
 
 	return RegistryDataAsset;
+}
+
+const UHeroConfigDataAsset* GameInstanceUtility::GetHeroConfigDataAsset(const UWorld* World, const bool ShowLog, const std::source_location& Location)
+{
+	const UConfigRegistryDataAsset* RegistryDataAsset = GetConfigRegistryDataAsset(World, ShowLog, Location);
+
+	if (!RegistryDataAsset)
+	{
+		return nullptr;
+	}
+
+	const UHeroConfigDataAsset* HeroConfigDataAsset = RegistryDataAsset->GetHeroConfigDataAsset();
+
+	if (!HeroConfigDataAsset && ShowLog)
+	{
+		KzLog::LogError(FString::Printf(TEXT("HeroConfigDataAsset is not assigned on %s."), *RegistryDataAsset->GetName()), Location);
+	}
+
+	return HeroConfigDataAsset;
 }

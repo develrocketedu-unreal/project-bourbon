@@ -3,47 +3,73 @@
 #include "AbilitySystemComponent.h"
 #include "Combat/Attributes/HeroAttributeSet.h"
 #include "Combat/Tags/CombatGameplayTags.h"
-#include "Data/DataAssets/ConfigRegistryDataAsset.h"
+#include "Data/DataAssets/Config/HeroConfigDataAsset.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "TimerManager.h"
 #include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
+
+AHeroCharacter::AHeroCharacter()
+{
+	HeroAttributeSet = CreateDefaultSubobject<UHeroAttributeSet>(TEXT("HeroAttributeSet"));
+}
 
 void AHeroCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	GetAbilitySystemComponent()->AddSet<UHeroAttributeSet>();
+	const UHeroConfigDataAsset* HeroConfig = GameInstanceUtility::GetHeroConfigDataAsset(GetWorld());
 
-	const UConfigRegistryDataAsset* RegistryDataAsset = GameInstanceUtility::GetConfigRegistryDataAsset(GetWorld(), false);
-
-	if (!RegistryDataAsset)
+	if (!HeroConfig)
 	{
-		KzLog::LogError(FString::Printf(TEXT("Cannot initialize %s. Check ConfigRegistryDataAsset on ProjectGameInstance."), *GetName()));
-
 		return;
 	}
 
-	const UHeroConfigDataAsset* ConfigDataAsset = RegistryDataAsset->GetHeroConfigDataAsset();
+	const FCombatConfigInfo* FormConfig = HeroConfig->GetConfigInfo(CurrentHeroFormType);
+
+	if (!FormConfig)
+	{
+		return;
+	}
+
+	InitializeCombatAttributes(*HeroConfig);
+
+	StaminaRecoveryInterval = HeroConfig->GetStaminaRecoveryInterval();
+	HeroAttributeSet->InitializeFromConfig(*HeroConfig);
+
+	ApplyHeroConfigInfo(CurrentHeroFormType, *FormConfig);
+}
+
+void AHeroCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(StaminaRecoveryTimeEvent);
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AHeroCharacter::ApplyConfig(const EHeroFormType HeroFormType)
+{
+	const UHeroConfigDataAsset* ConfigDataAsset = GameInstanceUtility::GetHeroConfigDataAsset(GetWorld());
 
 	if (!ConfigDataAsset)
 	{
-		KzLog::LogError(FString::Printf(TEXT("Cannot initialize %s. HeroConfigDataAsset is not assigned on %s."), *GetName(), *RegistryDataAsset->GetName()));
-
 		return;
 	}
 
-	ApplyConfig(*ConfigDataAsset);
+	if (const FCombatConfigInfo* FormConfig = ConfigDataAsset->GetConfigInfo(HeroFormType))
+	{
+		ApplyHeroConfigInfo(HeroFormType, *FormConfig);
+	}
 }
 
-void AHeroCharacter::ApplyConfig(const UHeroConfigDataAsset& ConfigDataAsset)
+void AHeroCharacter::ApplyHeroConfigInfo(const EHeroFormType HeroFormType, const FCombatConfigInfo& ConfigInfo)
 {
-	CurrentConfigDataAsset = &ConfigDataAsset;
-
+	CurrentHeroFormType = HeroFormType;
 	AbilityHandleMap.Reset();
 
-	ApplyCombatConfig(ConfigDataAsset);
+	ApplyCombatForm(ConfigInfo);
 
-	for (const auto& [InputTag, AbilityClass] : ConfigDataAsset.GetInputAbilityMap())
+	for (const auto& [InputTag, AbilityClass] : ConfigInfo.GetInputAbilityMap())
 	{
 		if (!InputTag.IsValid())
 		{
@@ -59,6 +85,92 @@ void AHeroCharacter::ApplyConfig(const UHeroConfigDataAsset& ConfigDataAsset)
 	}
 }
 
+float AHeroCharacter::GetStamina() const
+{
+	return HeroAttributeSet->GetStamina();
+}
+
+float AHeroCharacter::GetMaxStamina() const
+{
+	return HeroAttributeSet->GetMaxStamina();
+}
+
+float AHeroCharacter::GetStaminaCost(const FGameplayTagContainer& AbilityTags) const
+{
+	if (AbilityTags.HasTagExact(CombatGameplayTags::Ability_Dodge))
+	{
+		return HeroAttributeSet->GetDodgeStaminaCost();
+	}
+
+	if (AbilityTags.HasTagExact(CombatGameplayTags::Ability_Parry))
+	{
+		return HeroAttributeSet->GetParryStaminaCost();
+	}
+
+	return 0.0f;
+}
+
+bool AHeroCharacter::CheckStaminaCost(const FGameplayTagContainer& AbilityTags, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	if (!HeroAttributeSet)
+	{
+		KzLog::LogError(TEXT("Cannot check stamina cost. HeroAttributeSet is missing on %s."), *GetName());
+
+		return false;
+	}
+
+	if (GetStamina() >= GetStaminaCost(AbilityTags))
+	{
+		return true;
+	}
+
+	if (OptionalRelevantTags)
+	{
+		OptionalRelevantTags->AddTag(CombatGameplayTags::Ability_Failure_InsufficientStamina);
+	}
+
+	return false;
+}
+
+void AHeroCharacter::ConsumeStamina(const FGameplayTagContainer& AbilityTags)
+{
+	if (!HeroAttributeSet)
+	{
+		KzLog::LogError(TEXT("Cannot consume stamina. HeroAttributeSet is missing on %s."), *GetName());
+
+		return;
+	}
+
+	const float Amount = GetStaminaCost(AbilityTags);
+	const float CurrentStamina = GetStamina();
+
+	if (Amount <= 0.0f || CurrentStamina < Amount)
+	{
+		return;
+	}
+
+	GetAbilitySystemComponent()->SetNumericAttributeBase(UHeroAttributeSet::GetStaminaAttribute(), CurrentStamina - Amount);
+	StartStaminaRecovery(HeroAttributeSet->GetStaminaRecoveryDelay());
+}
+
+void AHeroCharacter::StartStaminaRecovery(const float Delay)
+{
+	GetWorldTimerManager().SetTimer(StaminaRecoveryTimeEvent, this, &ThisClass::RecoverStamina, StaminaRecoveryInterval, true, Delay + StaminaRecoveryInterval);
+}
+
+void AHeroCharacter::RecoverStamina()
+{
+	const float Interval = GetWorldTimerManager().GetTimerRate(StaminaRecoveryTimeEvent);
+	const float Amount = HeroAttributeSet->GetStaminaRecoveryPerSecond() * Interval;
+
+	GetAbilitySystemComponent()->SetNumericAttributeBase(UHeroAttributeSet::GetStaminaAttribute(), GetStamina() + Amount);
+
+	if (GetStamina() >= GetMaxStamina())
+	{
+		GetWorldTimerManager().ClearTimer(StaminaRecoveryTimeEvent);
+	}
+}
+
 void AHeroCharacter::HandleMoveInput(const FVector& MoveDirection)
 {
 	MoveInputDirection = MoveDirection;
@@ -71,6 +183,13 @@ void AHeroCharacter::HandleMoveInput(const FVector& MoveDirection)
 	AddMovementInput(MoveDirection);
 }
 
+bool AHeroCharacter::CanMove() const
+{
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+
+	return Movement && Movement->MovementMode != MOVE_None && !IsMoveInputIgnored() && !GetAbilitySystemComponent()->HasMatchingGameplayTag(CombatGameplayTags::Block_Move);
+}
+
 void AHeroCharacter::HandleAbilityInput(const FGameplayTag InputTag)
 {
 	const FGameplayAbilitySpecHandle* AbilitySpecHandle = AbilityHandleMap.Find(InputTag);
@@ -81,11 +200,4 @@ void AHeroCharacter::HandleAbilityInput(const FGameplayTag InputTag)
 	}
 
 	GetAbilitySystemComponent()->TryActivateAbility(*AbilitySpecHandle);
-}
-
-bool AHeroCharacter::CanMove() const
-{
-	const UCharacterMovementComponent* Movement = GetCharacterMovement();
-
-	return Movement && Movement->MovementMode != MOVE_None && !IsMoveInputIgnored() && !GetAbilitySystemComponent()->HasMatchingGameplayTag(CombatGameplayTags::Block_Move);
 }

@@ -3,6 +3,13 @@
 #include "CoreMinimal.h"
 #include "GameEnum.generated.h"
 
+UENUM(BlueprintType)
+enum class EHeroFormType : uint8
+{
+	Chicken,
+	Tyranno
+};
+
 UENUM()
 enum class ECombatHitType : uint8
 {

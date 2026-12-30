@@ -6,6 +6,43 @@
 #include "Character/Hero/HeroCharacter.h"
 #include "Combat/Attributes/HeroAttributeSet.h"
 #include "Combat/Tags/CombatGameplayTags.h"
+#include "Utilities/KzLog.h"
+
+bool UHeroAbility::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	if (!Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags))
+	{
+		return false;
+	}
+
+	// The ability may not have a current actor info yet during activation checks.
+	const AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(ActorInfo->AvatarActor.Get());
+
+	if (!HeroCharacter)
+	{
+		KzLog::LogError(TEXT("Cannot check stamina cost. HeroCharacter is missing."));
+
+		return false;
+	}
+
+	return HeroCharacter->CheckStaminaCost(GetAssetTags(), OptionalRelevantTags);
+}
+
+void UHeroAbility::ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo) const
+{
+	Super::ApplyCost(Handle, ActorInfo, ActivationInfo);
+
+	AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(ActorInfo->AvatarActor.Get());
+
+	if (!HeroCharacter)
+	{
+		KzLog::LogError(TEXT("Cannot apply stamina cost. HeroCharacter is missing."));
+
+		return;
+	}
+
+	HeroCharacter->ConsumeStamina(GetAssetTags());
+}
 
 void UHeroAbility::ConfigureDefensiveAbility(const FGameplayTag AbilityTag, const FGameplayTag StateTag)
 {
@@ -29,17 +66,23 @@ AHeroCharacter* UHeroAbility::GetHeroCharacter() const
 	return Cast<AHeroCharacter>(GetAvatarActorFromActorInfo());
 }
 
-const UHeroConfigDataAsset* UHeroAbility::GetHeroConfigDataAsset() const
+const UHeroAttributeSet* UHeroAbility::GetHeroAttributeSet() const
 {
 	const AHeroCharacter* HeroCharacter = GetHeroCharacter();
+	const UHeroAttributeSet* AttributeSet = HeroCharacter ? HeroCharacter->GetHeroAttributeSet() : nullptr;
 
-	return HeroCharacter ? HeroCharacter->GetCurrentConfigDataAsset() : nullptr;
+	if (!AttributeSet)
+	{
+		KzLog::LogError(TEXT("Cannot retrieve hero attributes for %s. HeroCharacter or HeroAttributeSet is missing."), *GetName());
+	}
+
+	return AttributeSet;
 }
 
 void UHeroAbility::OpenWindow(const FGameplayTag WindowTag, const FGameplayTag SuccessEventTag, const float Duration)
 {
 	if (Duration <= 0.0f)
-	{
+	{ 
 		return;
 	}
 
@@ -89,9 +132,9 @@ void UHeroAbility::OnWindowSuccess(FGameplayEventData EventData)
 		return;
 	}
 
-	if (const UHeroConfigDataAsset* ConfigDataAsset = GetHeroConfigDataAsset())
+	if (const UHeroAttributeSet* Attributes = GetHeroAttributeSet())
 	{
-		HandleWindowSuccess(EventData, *ConfigDataAsset);
+		HandleWindowSuccess(EventData, *Attributes);
 	}
 }
 
@@ -101,11 +144,11 @@ void UHeroAbility::OnWindowExpired()
 	HandleWindowExpired();
 }
 
-void UHeroAbility::ChargeUltimate(const float Amount, const float MaxUltimateCharge) const
+void UHeroAbility::ChargeUltimate(const float Amount) const
 {
 	UAbilitySystemComponent* AbilitySystem = GetAbilitySystemComponentFromActorInfo();
 
-	if (!AbilitySystem || !FMath::IsFinite(Amount) || Amount <= 0.0f || !FMath::IsFinite(MaxUltimateCharge) || MaxUltimateCharge < 1.0f)
+	if (!AbilitySystem || !FMath::IsFinite(Amount) || Amount <= 0.0f)
 	{
 		return;
 	}
@@ -113,5 +156,5 @@ void UHeroAbility::ChargeUltimate(const float Amount, const float MaxUltimateCha
 	const FGameplayAttribute GameplayAttribute = UHeroAttributeSet::GetUltimateChargeAttribute();
 	const float CurrentCharge = AbilitySystem->GetNumericAttributeBase(GameplayAttribute);
 
-	AbilitySystem->SetNumericAttributeBase(GameplayAttribute, FMath::Min(CurrentCharge + Amount, MaxUltimateCharge));
+	AbilitySystem->SetNumericAttributeBase(GameplayAttribute, CurrentCharge + Amount);
 }

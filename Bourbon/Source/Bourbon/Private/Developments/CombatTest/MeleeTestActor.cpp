@@ -58,14 +58,14 @@ void AMeleeTestActor::BeginPlay()
 
 void AMeleeTestActor::PrepareStrike()
 {
-	const AHeroCharacter* Hero = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-	if (!Hero)
+	const AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!HeroCharacter)
 	{
 		return;
 	}
 
-	const FVector Offset = Hero->GetActorLocation() - GetActorLocation();
-	if (Offset.Size2D() > StrikeExtent.X * 2.0 + Hero->GetCapsuleComponent()->GetScaledCapsuleRadius())
+	const FVector Offset = HeroCharacter->GetActorLocation() - GetActorLocation();
+	if (Offset.Size2D() > StrikeExtent.X * 2.0 + HeroCharacter->GetCapsuleComponent()->GetScaledCapsuleRadius())
 	{
 		return;
 	}
@@ -108,13 +108,19 @@ void AMeleeTestActor::Tick(float DeltaSeconds)
 
 void AMeleeTestActor::Strike()
 {
-	AHeroCharacter* Hero = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-	const FVector Center = GetActorLocation() + GetActorForwardVector() * StrikeExtent.X + FVector::UpVector * StrikeExtent.Z;
-	if (!Hero || !Hero->GetCapsuleComponent()->OverlapComponent(Center, GetActorQuat(), FCollisionShape::MakeBox(StrikeExtent)))
+	AHeroCharacter* HeroCharacter = Cast<AHeroCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!HeroCharacter)
 	{
 		return;
 	}
 
-	const FCombatHitContext HitContext(FCombatUnit(this), FCombatUnit(Hero), AttackPower, GetActorForwardVector(), bCanParry);
-	CombatTestUtility::ShowHitResult(*Hero, CombatUtility::ResolveHit(GetWorld(), HitContext), TEXT("MeleeTestActor"));
+	const FVector Center = GetActorLocation() + GetActorForwardVector() * StrikeExtent.X + FVector::UpVector * StrikeExtent.Z;
+	const FCollisionShape StrikeShape = FCollisionShape::MakeBox(StrikeExtent);
+	if (!HeroCharacter->GetCapsuleComponent()->OverlapComponent(Center, GetActorQuat(), StrikeShape))
+	{
+		return;
+	}
+
+	const FCombatHitContext HitContext(FCombatUnit(this), FCombatUnit(HeroCharacter), AttackPower, GetActorForwardVector(), bCanParry);
+	CombatTestUtility::ShowHitResult(*HeroCharacter, CombatUtility::ResolveHit(GetWorld(), HitContext), TEXT("MeleeTestActor"));
 }
