@@ -15,4 +15,6 @@ namespace CombatGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Parry_Success, "Event.Parry.Success", "A parry blocked an incoming hit.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Block_Move, "Block.Move", "Blocks normal movement input.");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Failure_InsufficientStamina, "Ability.Failure.InsufficientStamina", "The ability failed because the hero did not have enough stamina.");
 }

@@ -2,9 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "Character/CombatCharacter.h"
-#include "Data/DataAssets/Config/HeroConfigDataAsset.h"
+#include "Enums/GameEnum.h"
 #include "GameplayTagContainer.h"
 #include "HeroCharacter.generated.h"
+
+class UHeroAttributeSet;
 
 UCLASS(Abstract)
 class BOURBON_API AHeroCharacter : public ACombatCharacter
@@ -12,11 +14,18 @@ class BOURBON_API AHeroCharacter : public ACombatCharacter
 	GENERATED_BODY()
 
 public:
+	AHeroCharacter();
+
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	void ApplyConfig(const UHeroConfigDataAsset& ConfigDataAsset);
+	void ApplyConfig(EHeroFormType HeroFormType);
 
-	const UHeroConfigDataAsset* GetCurrentConfigDataAsset() const { return CurrentConfigDataAsset; }
+	EHeroFormType GetCurrentHeroFormType() const { return CurrentHeroFormType; }
+
+	float GetStamina() const;
+	float GetMaxStamina() const;
+	void ConsumeStamina(float Amount);
 
 	void HandleMoveInput(const FVector& MoveDirection);
 	void HandleAbilityInput(const FGameplayTag InputTag);
@@ -24,12 +33,23 @@ public:
 	const FVector& GetMoveInputDirection() const { return MoveInputDirection; }
 
 private:
+	void ApplyHeroConfigInfo(EHeroFormType HeroFormType, const FCombatConfigInfo& ConfigInfo);
+
+	void StartStaminaRecovery(float Delay);
+	void RecoverStamina();
+
+	bool CanMove() const;
+
+	UPROPERTY(VisibleAnywhere, Category = "Hero|Attributes")
+	TObjectPtr<UHeroAttributeSet> HeroAttributeSet;
+
 	UPROPERTY(Transient)
-	TObjectPtr<const UHeroConfigDataAsset> CurrentConfigDataAsset;
+	EHeroFormType CurrentHeroFormType = EHeroFormType::Chicken;
 
 	TMap<FGameplayTag, FGameplayAbilitySpecHandle> AbilityHandleMap;
 
 	FVector MoveInputDirection = FVector::ZeroVector;
 
-	bool CanMove() const;
+	float StaminaRecoveryInterval = 0.0f;
+	FTimerHandle StaminaRecoveryTimeEvent;
 };

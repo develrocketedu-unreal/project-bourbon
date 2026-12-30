@@ -17,4 +17,6 @@ namespace CombatGameplayTags
 	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Parry_Success);
 
 	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Block_Move);
+
+	BOURBON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Failure_InsufficientStamina);
 }
