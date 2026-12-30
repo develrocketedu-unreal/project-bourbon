@@ -6,7 +6,6 @@
 
 class AHeroCharacter;
 class UHeroAttributeSet;
-class UHeroConfigDataAsset;
 
 UCLASS(Abstract)
 class BOURBON_API UHeroAbility : public UCombatAbility
@@ -21,8 +20,7 @@ protected:
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const bool bReplicateEndAbility, const bool bWasCancelled) override;
 
 	AHeroCharacter* GetHeroCharacter() const;
-	const UHeroConfigDataAsset* GetCurrentHeroConfigDataAsset() const;
-	virtual float GetStaminaCost(const UHeroAttributeSet& Attributes) const { return 0.0f; }
+	const UHeroAttributeSet* GetHeroAttributeSet() const;
 
 	void ConfigureDefensiveAbility(const FGameplayTag AbilityTag, const FGameplayTag StateTag);
 

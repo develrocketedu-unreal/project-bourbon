@@ -7,6 +7,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "TimerManager.h"
 #include "Utilities/GameInstanceUtility.h"
+#include "Utilities/KzLog.h"
 
 AHeroCharacter::AHeroCharacter()
 {
@@ -94,14 +95,61 @@ float AHeroCharacter::GetMaxStamina() const
 	return HeroAttributeSet->GetMaxStamina();
 }
 
-void AHeroCharacter::ConsumeStamina(const float Amount)
+float AHeroCharacter::GetStaminaCost(const FGameplayTagContainer& AbilityTags) const
 {
-	if (Amount <= 0.0f)
+	if (AbilityTags.HasTagExact(CombatGameplayTags::Ability_Dodge))
+	{
+		return HeroAttributeSet->GetDodgeStaminaCost();
+	}
+
+	if (AbilityTags.HasTagExact(CombatGameplayTags::Ability_Parry))
+	{
+		return HeroAttributeSet->GetParryStaminaCost();
+	}
+
+	return 0.0f;
+}
+
+bool AHeroCharacter::CheckStaminaCost(const FGameplayTagContainer& AbilityTags, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	if (!HeroAttributeSet)
+	{
+		KzLog::LogError(TEXT("Cannot check stamina cost. HeroAttributeSet is missing on %s."), *GetName());
+
+		return false;
+	}
+
+	if (GetStamina() >= GetStaminaCost(AbilityTags))
+	{
+		return true;
+	}
+
+	if (OptionalRelevantTags)
+	{
+		OptionalRelevantTags->AddTag(CombatGameplayTags::Ability_Failure_InsufficientStamina);
+	}
+
+	return false;
+}
+
+void AHeroCharacter::ConsumeStamina(const FGameplayTagContainer& AbilityTags)
+{
+	if (!HeroAttributeSet)
+	{
+		KzLog::LogError(TEXT("Cannot consume stamina. HeroAttributeSet is missing on %s."), *GetName());
+
+		return;
+	}
+
+	const float Amount = GetStaminaCost(AbilityTags);
+	const float CurrentStamina = GetStamina();
+
+	if (Amount <= 0.0f || CurrentStamina < Amount)
 	{
 		return;
 	}
 
-	GetAbilitySystemComponent()->SetNumericAttributeBase(UHeroAttributeSet::GetStaminaAttribute(), GetStamina() - Amount);
+	GetAbilitySystemComponent()->SetNumericAttributeBase(UHeroAttributeSet::GetStaminaAttribute(), CurrentStamina - Amount);
 	StartStaminaRecovery(HeroAttributeSet->GetStaminaRecoveryDelay());
 }
 

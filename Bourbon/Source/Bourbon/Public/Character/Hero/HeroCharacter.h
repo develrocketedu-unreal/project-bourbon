@@ -23,9 +23,12 @@ public:
 
 	EHeroFormType GetCurrentHeroFormType() const { return CurrentHeroFormType; }
 
+	const UHeroAttributeSet* GetHeroAttributeSet() const { return HeroAttributeSet; }
+
 	float GetStamina() const;
 	float GetMaxStamina() const;
-	void ConsumeStamina(float Amount);
+	bool CheckStaminaCost(const FGameplayTagContainer& AbilityTags, FGameplayTagContainer* OptionalRelevantTags) const;
+	void ConsumeStamina(const FGameplayTagContainer& AbilityTags);
 
 	void HandleMoveInput(const FVector& MoveDirection);
 	void HandleAbilityInput(const FGameplayTag InputTag);
@@ -35,6 +38,7 @@ public:
 private:
 	void ApplyHeroConfigInfo(EHeroFormType HeroFormType, const FCombatConfigInfo& ConfigInfo);
 
+	float GetStaminaCost(const FGameplayTagContainer& AbilityTags) const;
 	void StartStaminaRecovery(float Delay);
 	void RecoverStamina();
 

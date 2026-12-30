@@ -3,8 +3,8 @@
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
 #include "Character/GameAnimInstance.h"
 #include "Character/Hero/HeroCharacter.h"
+#include "Combat/Attributes/HeroAttributeSet.h"
 #include "Combat/Tags/CombatGameplayTags.h"
-#include "Data/DataAssets/Config/HeroConfigDataAsset.h"
 #include "Utilities/KzLog.h"
 
 UDodgeAbility::UDodgeAbility()
@@ -25,18 +25,20 @@ bool UDodgeAbility::CanActivateAbility(const FGameplayAbilitySpecHandle AbilityS
 void UDodgeAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpecHandle, const FGameplayAbilityActorInfo* AbilityActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData*)
 {
 	const AHeroCharacter* HeroCharacter = GetHeroCharacter();
-	const UHeroConfigDataAsset* ConfigDataAsset = HeroCharacter ? HeroCharacter->GetCurrentConfigDataAsset() : nullptr;
+	const UHeroAttributeSet* Attributes = HeroCharacter ? HeroCharacter->GetHeroAttributeSet() : nullptr;
 
-	if (!ConfigDataAsset)
+	if (!Attributes)
 	{
+		KzLog::LogError(TEXT("Cannot dodge. HeroCharacter or HeroAttributeSet is missing."));
+
 		EndAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo, true, true);
 
 		return;
 	}
 
-	const float Distance = ConfigDataAsset->GetDodgeDistance();
-	const float Duration = ConfigDataAsset->GetDodgeDuration();
-	const float PerfectDodgeWindow = ConfigDataAsset->GetPerfectDodgeWindow();
+	const float Distance = Attributes->GetDodgeDistance();
+	const float Duration = Attributes->GetDodgeDuration();
+	const float PerfectDodgeWindow = Attributes->GetPerfectDodgeWindow();
 
 	if (!CommitAbility(AbilitySpecHandle, AbilityActorInfo, ActivationInfo))
 	{
@@ -54,9 +56,9 @@ void UDodgeAbility::ActivateAbility(const FGameplayAbilitySpecHandle AbilitySpec
 	StartDodge(GetDodgeDirection(*HeroCharacter), Distance, Duration);
 }
 
-void UDodgeAbility::HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroConfigDataAsset& ConfigDataAsset)
+void UDodgeAbility::HandleWindowSuccess(const FGameplayEventData& EventData, const UHeroAttributeSet& Attributes)
 {
-	ChargeUltimate(ConfigDataAsset.GetPerfectDodgeCharge(), ConfigDataAsset.GetMaxUltimateCharge());
+	ChargeUltimate(Attributes.GetPerfectDodgeCharge());
 
 	KzLog::LogInfo(TEXT("Perfect dodge - Target=%s, Attacker=%s, AttackPower=%.2f"), *GetNameSafe(EventData.Target.Get()), *GetNameSafe(EventData.Instigator.Get()), EventData.EventMagnitude);
 }
