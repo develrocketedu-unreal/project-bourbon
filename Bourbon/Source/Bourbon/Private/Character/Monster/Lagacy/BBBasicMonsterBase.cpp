@@ -1,6 +1,7 @@
 #include "Character/Monster/Lagacy/BBBasicMonsterBase.h"
 
 #include "Bourbon/Generated/Proto/BBMonsterStatsProto.h"
+#include "Developments/LODDebugCamera/BBMonsterLODCameraSubsystem.h"
 #include "Character/Monster/Lagacy/BBMonsterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/MeshComponent.h"
@@ -142,6 +143,9 @@ bool ABBBasicMonsterBase::TryEnterPool()
 
 	// 충돌 종료 이벤트에서도 이 개체를 전투 대상으로 선택하지 않도록 먼저 상태를 비운다.
 	bInPool = true;
+	// 전투 격자와 별개로 관찰 대상에서 빼서 풀의 숨김 상태를 유지한다.
+	if (auto* Camera = UWorld::GetSubsystem<UBBMonsterLODCameraSubsystem>(GetWorld()))
+		Camera->UnregisterActor(this);
 	CurrentHealth = 0.0f;
 	bHasAttackTicket = false;
 
@@ -182,6 +186,9 @@ bool ABBBasicMonsterBase::TryLeavePool(const FBBMonsterStatsProto& Stats, const 
 	SetActorTickEnabled(bRestoreActorTick);
 	SetMeshesSuspended(false);
 	SetActorHiddenInGame(false);
+	// 풀에서 복귀할 때는 BeginPlay가 반복되지 않으므로 새 위치로 다시 등록한다.
+	if (auto* Camera = UWorld::GetSubsystem<UBBMonsterLODCameraSubsystem>(GetWorld()))
+		Camera->RegisterActor(this);
 	MonsterMovement->ResumeFromPool();
 	if (!IsValid(this)) return false;
 	SetActorEnableCollision(true);
@@ -212,12 +219,18 @@ void ABBBasicMonsterBase::BeginPlay()
 	// 블루프린트의 BeginPlay에서도 초기 체력과 티켓 상태를 바로 읽을 수 있게 한다.
 	CurrentHealth = MaxHealth;
 	bHasAttackTicket = false;
+	// 전투 격자의 생성 여부와 무관하게 배치 및 소환된 몬스터를 관찰한다.
+	if (auto* Camera = UWorld::GetSubsystem<UBBMonsterLODCameraSubsystem>(GetWorld()))
+		Camera->RegisterActor(this);
 	Super::BeginPlay();
 }
 
 // 월드에서 제거될 때 메시의 표시와 틱 설정을 복원한다.
 void ABBBasicMonsterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// 레벨을 벗어난 액터가 다음 시야 판정에 남지 않도록 등록을 해제한다.
+	if (auto* Camera = UWorld::GetSubsystem<UBBMonsterLODCameraSubsystem>(GetWorld()))
+		Camera->UnregisterActor(this);
 	SetMeshesSuspended(false);
 	Super::EndPlay(EndPlayReason);
 }

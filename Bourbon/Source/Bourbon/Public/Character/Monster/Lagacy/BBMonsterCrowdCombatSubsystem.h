@@ -1,14 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Engine/EngineBaseTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
 #include "BBMonsterCrowdCombatSubsystem.generated.h"
 
 class ABBBasicMonsterBase;
 class APawn;
-class FBBMonsterLODDebugCamera;
 
 // 월드의 몬스터가 서로 간격을 유지하고 플레이어를 포위하도록 격자와 공격 자리를 관리한다.
 UCLASS(Config = Game)
@@ -21,9 +19,6 @@ public:
 
 	// 월드에서 사용할 셀 크기와 플레이어 주위의 공격 자리 방향을 확정한다.
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
-
-	// 월드가 종료되면 카메라 갱신 후 실행하던 시야 판정을 해제한다.
-	virtual void Deinitialize() override;
 
 	// 몬스터를 현재 위치의 셀에 한 번만 등록한다.
 	void RegisterMonster(ABBBasicMonsterBase* Monster);
@@ -44,20 +39,6 @@ public:
 	void ReleaseSlot(const ABBBasicMonsterBase* Monster);
 
 private:
-	// 모든 로컬 카메라의 시야에서 벗어난 몬스터의 표시와 이동 주기를 조정한다.
-	void UpdateMonsterLOD(UWorld* TickedWorld, ELevelTick TickType, float DeltaSeconds);
-
-#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
-	// 명령을 실행한 게임 월드에서만 디버그 카메라를 켜거나 배율을 변경한다.
-	static void ConfigureDebugCamera(const TArray<FString>& Args, UWorld* World);
-
-	// 이전 프레임의 렌더 뷰와 디버그 표시를 함께 해제한다.
-	void DisableDebugCamera();
-
-	TSharedPtr<FBBMonsterLODDebugCamera, ESPMode::ThreadSafe> DebugCamera;
-	FDelegateHandle DebugDrawHandle;
-#endif
-
 	struct FBBMonsterAttackSlot
 	{
 		FVector Direction = FVector::ZeroVector;
