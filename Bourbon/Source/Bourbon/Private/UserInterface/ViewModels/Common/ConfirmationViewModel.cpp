@@ -1,7 +1,6 @@
 #include "UserInterface/ViewModels/Common/ConfirmationViewModel.h"
 
 #include "BBProtoSubsystem.h"
-#include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
 
 bool UConfirmationViewModel::TryInitialize(FConfirmationResult::FDelegate ResultHandler, const EConfirmationType ConfirmationType)
@@ -42,7 +41,7 @@ void UConfirmationViewModel::SetResult(const bool Confirmed) const
 
 const FConfirmationProto* UConfirmationViewModel::GetConfirmationProto(const EConfirmationType ConfirmationType) const
 {
-	const UBBProtoSubsystem* ProtoSubsystem = GameInstanceUtility::GetSubsystem<UBBProtoSubsystem>(GetWorld());
+	const UBBProtoSubsystem* ProtoSubsystem = UBBProtoSubsystem::Get(GetWorld());
 
 	if (ProtoSubsystem)
 	{

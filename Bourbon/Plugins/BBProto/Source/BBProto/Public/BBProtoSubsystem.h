@@ -2,6 +2,7 @@
 
 #include "BBProtoTable.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include <source_location>
 #include "BBProtoSubsystem.generated.h"
 
 UCLASS()
@@ -10,6 +11,8 @@ class BBPROTO_API UBBProtoSubsystem final : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	static UBBProtoSubsystem* Get(const UWorld* World, bool ShowLog = true, const std::source_location& Location = std::source_location::current());
+
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 

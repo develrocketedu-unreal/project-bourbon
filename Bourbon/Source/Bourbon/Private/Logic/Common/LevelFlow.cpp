@@ -1,14 +1,13 @@
 #include "Logic/Common/LevelFlow.h"
 
 #include "Framework/MapTravelSubsystem.h"
-#include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
 
 void ALevelFlow::BeginPlay()
 {
 	Super::BeginPlay();
 
-	TravelSubsystem = GameInstanceUtility::GetSubsystem<UMapTravelSubsystem>(GetWorld());
+	TravelSubsystem = UMapTravelSubsystem::Get(GetWorld());
 
 	if (!TravelSubsystem || !TravelSubsystem->TryBeginLevelFlow())
 	{

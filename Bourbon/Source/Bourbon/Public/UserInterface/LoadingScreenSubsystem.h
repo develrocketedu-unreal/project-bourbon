@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Utilities/SubsystemGetter.h"
 #include "LoadingScreenSubsystem.generated.h"
 
 class SWidget;
@@ -15,6 +16,8 @@ class BOURBON_API ULoadingScreenSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	SUBSYSTEM_GETTER()
+
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 

@@ -10,6 +10,7 @@
 #include "Mass/EntityHandle.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
+#include "Utilities/SubsystemGetter.h"
 #include "BBMassMonsterSpawnSubsystem.generated.h"
 
 class UMassEntityConfigAsset;
@@ -44,6 +45,8 @@ class BOURBON_API UBBMassMonsterSpawnSubsystem final : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	SUBSYSTEM_GETTER()
+
 	// 게임 월드에서만 소환 처리를 준비한다.
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 

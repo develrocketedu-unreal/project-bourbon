@@ -176,7 +176,7 @@ bool UMapTravelSubsystem::TryBeginLevelFlow()
 
 bool UMapTravelSubsystem::TryShowLoading()
 {
-	ULoadingScreenSubsystem* LoadingSubsystem = GetGameInstance()->GetSubsystem<ULoadingScreenSubsystem>();
+	ULoadingScreenSubsystem* LoadingSubsystem = ULoadingScreenSubsystem::Get(GetWorld());
 
 	if (!LoadingSubsystem)
 	{
@@ -202,7 +202,7 @@ void UMapTravelSubsystem::FinishLoading() const
 		return;
 	}
 
-	if (ULoadingScreenSubsystem* LoadingSubsystem = GetGameInstance()->GetSubsystem<ULoadingScreenSubsystem>())
+	if (ULoadingScreenSubsystem* LoadingSubsystem = ULoadingScreenSubsystem::Get(GetWorld()))
 	{
 		LoadingSubsystem->HideLoading();
 	}

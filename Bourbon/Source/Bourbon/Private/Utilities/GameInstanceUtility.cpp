@@ -1,6 +1,25 @@
 #include "Utilities/GameInstanceUtility.h"
 
+#include "Character/Hero/HeroCharacter.h"
 #include "Data/DataAssets/ConfigRegistryDataAsset.h"
+
+AHeroCharacter* GameInstanceUtility::GetHeroCharacter(const UWorld* World, const bool ShowLog, const std::source_location& Location)
+{
+	const APlayerController* Controller = GetFirstLocalPlayerController<APlayerController>(World);
+	AHeroCharacter* HeroCharacter = IsValid(Controller) ? Controller->GetPawn<AHeroCharacter>() : nullptr;
+
+	if (!IsValid(HeroCharacter))
+	{
+		if (ShowLog)
+		{
+			KzLog::LogError(TEXT("Cannot retrieve HeroCharacter. The first local player has no valid HeroCharacter."), Location);
+		}
+
+		return nullptr;
+	}
+
+	return HeroCharacter;
+}
 
 UProjectGameInstance* GameInstanceUtility::GetProjectGameInstance(UWorld* World, const bool ShowLog, const std::source_location& Location)
 {
@@ -55,6 +74,25 @@ const UConfigRegistryDataAsset* GameInstanceUtility::GetConfigRegistryDataAsset(
 	return RegistryDataAsset;
 }
 
+const UGameConfigDataAsset* GameInstanceUtility::GetGameConfigDataAsset(const UWorld* World, const bool ShowLog, const std::source_location& Location)
+{
+	const UConfigRegistryDataAsset* RegistryDataAsset = GetConfigRegistryDataAsset(World, ShowLog, Location);
+
+	if (!RegistryDataAsset)
+	{
+		return nullptr;
+	}
+
+	const UGameConfigDataAsset* GameConfigDataAsset = RegistryDataAsset->GetGameConfigDataAsset();
+
+	if (!GameConfigDataAsset && ShowLog)
+	{
+		KzLog::LogError(FString::Printf(TEXT("GameConfigDataAsset is not assigned on %s."), *RegistryDataAsset->GetName()), Location);
+	}
+
+	return GameConfigDataAsset;
+}
+
 const UHeroConfigDataAsset* GameInstanceUtility::GetHeroConfigDataAsset(const UWorld* World, const bool ShowLog, const std::source_location& Location)
 {
 	const UConfigRegistryDataAsset* RegistryDataAsset = GetConfigRegistryDataAsset(World, ShowLog, Location);
@@ -72,4 +110,23 @@ const UHeroConfigDataAsset* GameInstanceUtility::GetHeroConfigDataAsset(const UW
 	}
 
 	return HeroConfigDataAsset;
+}
+
+const UDropItemConfigDataAsset* GameInstanceUtility::GetDropItemConfigDataAsset(const UWorld* World, const bool ShowLog, const std::source_location& Location)
+{
+	const UConfigRegistryDataAsset* RegistryDataAsset = GetConfigRegistryDataAsset(World, ShowLog, Location);
+
+	if (!RegistryDataAsset)
+	{
+		return nullptr;
+	}
+
+	const UDropItemConfigDataAsset* DropItemConfigDataAsset = RegistryDataAsset->GetDropItemConfigDataAsset();
+
+	if (!DropItemConfigDataAsset && ShowLog)
+	{
+		KzLog::LogError(FString::Printf(TEXT("DropItemConfigDataAsset is not assigned on %s."), *RegistryDataAsset->GetName()), Location);
+	}
+
+	return DropItemConfigDataAsset;
 }

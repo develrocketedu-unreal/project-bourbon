@@ -112,7 +112,7 @@ void UBBMonsterMovementComponent::RegisterWithCrowd()
 	if (!IsValid(Monster) || !Monster->HasAuthority()) return;
 
 	// 같은 월드에서 근처 몬스터 조회와 공격 자리 예약을 함께 처리한다.
-	if (UBBMonsterCrowdCombatSubsystem* Combat = GetWorld()->GetSubsystem<UBBMonsterCrowdCombatSubsystem>())
+	if (UBBMonsterCrowdCombatSubsystem* Combat = UBBMonsterCrowdCombatSubsystem::Get(GetWorld()))
 	{
 		CrowdCombat = Combat;
 		Combat->RegisterMonster(Monster);

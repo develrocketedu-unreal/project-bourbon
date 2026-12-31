@@ -8,7 +8,6 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
-#include "Utilities/GameInstanceUtility.h"
 #include "Utilities/KzLog.h"
 
 // 레벨에 배치할 기준점을 만들고 매 프레임 갱신을 끈다.
@@ -140,7 +139,7 @@ ABBBasicMonsterBase* ABBMonsterSpawnManager::SpawnRandomMonster()
 bool ABBMonsterSpawnManager::TryGetSpawnData(int32 StatsId, FBBMonsterStatsProto& OutStats, TSubclassOf<ABBBasicMonsterBase>& OutMonsterClass) const
 {
 	if (StatsId <= 0) return false;
-	const UBBProtoSubsystem* ProtoSubsystem = GameInstanceUtility::GetSubsystem<UBBProtoSubsystem>(GetWorld());
+	const UBBProtoSubsystem* ProtoSubsystem = UBBProtoSubsystem::Get(GetWorld());
 	if (!ProtoSubsystem) return false;
 	const FBBMonsterStatsProto* Stats = ProtoSubsystem->Get<FBBMonsterStatsProto>(StatsId);
 	if (!Stats)

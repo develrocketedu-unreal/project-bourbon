@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
+#include "Utilities/SubsystemGetter.h"
 #include "BBMonsterCrowdCombatSubsystem.generated.h"
 
 class ABBBasicMonsterBase;
@@ -15,6 +16,8 @@ class BOURBON_API UBBMonsterCrowdCombatSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	SUBSYSTEM_GETTER()
+
 	static constexpr float MaxSearchRadius = 1000.0f;
 
 	// 월드에서 사용할 셀 크기와 플레이어 주위의 공격 자리 방향을 확정한다.

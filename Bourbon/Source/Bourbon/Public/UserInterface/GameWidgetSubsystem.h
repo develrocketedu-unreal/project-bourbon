@@ -5,6 +5,7 @@
 #include "UserInterface/ViewModels/Base/ViewModelBase.h"
 #include "UserInterface/Widgets/BaseWidget.h"
 #include "Utilities/KzLog.h"
+#include "Utilities/SubsystemGetter.h"
 #include "GameWidgetSubsystem.generated.h"
 
 class APlayerController;
@@ -35,6 +36,8 @@ class BOURBON_API UGameWidgetSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	SUBSYSTEM_GETTER()
+
 	virtual void Deinitialize() override;
 
 	template <typename TWidget>

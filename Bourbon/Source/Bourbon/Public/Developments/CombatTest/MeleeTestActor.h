@@ -1,13 +1,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "Developments/CombatTest/CombatTestEnemy.h"
 #include "MeleeTestActor.generated.h"
 
 class UStaticMeshComponent;
 
 UCLASS()
-class BOURBON_API AMeleeTestActor : public AActor
+class BOURBON_API AMeleeTestActor : public ACombatTestEnemy
 {
 	GENERATED_BODY()
 
@@ -24,9 +24,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Combat Test")
 	TObjectPtr<UStaticMeshComponent> Base;
-
-	UPROPERTY(VisibleAnywhere, Category = "Combat Test")
-	TObjectPtr<UStaticMeshComponent> Body;
 
 	UPROPERTY(VisibleAnywhere, Category = "Combat Test")
 	TObjectPtr<USceneComponent> HammerPivot;
