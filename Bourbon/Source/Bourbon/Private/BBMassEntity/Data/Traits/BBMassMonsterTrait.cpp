@@ -4,9 +4,11 @@
 #include "BBMassEntity/Data/Traits/BBMassMonsterMovementTrait.h"
 #include "BBMassEntity/Data/Traits/BBMassMonsterSimulationTrait.h"
 #include "BBMassEntity/Data/Traits/BBMassMonsterSteeringTrait.h"
+#include "BBMassEntity/Data/Traits/BBMassPlanarVisualizationTrait.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterCollisionFragment.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterFragment.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterMoveFragment.h"
+#include "BBMassEntity/Data/Tags/BBMassMonsterStateTags.h"
 #include "Animation/AnimSequenceTransformProviderData.h"
 #include "Avoidance/MassAvoidanceTrait.h"
 #include "Avoidance/MassNavigationObstacleTrait.h"
@@ -17,7 +19,6 @@
 #include "MassCommonFragments.h"
 #include "MassEntityConfigAsset.h"
 #include "MassEntityTemplateRegistry.h"
-#include "MassMovableVisualizationTrait.h"
 #include "MassSpringMovementTrait.h"
 #include "SmoothOrientation/MassSmoothOrientationTrait.h"
 #include "Utilities/KzLog.h"
@@ -99,7 +100,11 @@ void UBBMassMonsterTrait::BuildTemplate(FMassEntityTemplateBuildContext& BuildCo
 {
 	BuildContext.AddFragment<FTransformFragment>();
 	BuildContext.AddFragment<FBBMassMonsterFragment>();
-	BuildContext.AddFragment_GetRef<FBBMassMonsterMoveFragment>().ArrivalTolerance = ArrivalTolerance;
+	// 소환 직후부터 단순 추적을 시작하고 이동 프로세서가 정지 시점에 행동 태그를 교체한다.
+	BuildContext.AddTag<FBBMassMonsterChaseTag>();
+	FBBMassMonsterMoveFragment& Move = BuildContext.AddFragment_GetRef<FBBMassMonsterMoveFragment>();
+	Move.ArrivalTolerance = ArrivalTolerance;
+	Move.RelocationDistance = RelocationDistance;
 	BuildContext.AddFragment<FBBMassMonsterCollisionFragment>();
 	// 소환할 때 캡슐 크기를 반영하고 표시 액터가 없는 몬스터도 회피에 참여시킨다.
 	BuildContext.AddFragment<FAgentRadiusFragment>();
@@ -120,6 +125,11 @@ UMassEntityConfigAsset* UBBMassMonsterTrait::CreateRuntimeConfig(UObject& Owner,
 	if (!FMath::IsFinite(ArrivalTolerance) || ArrivalTolerance < 0.0f)
 	{
 		KzLog::LogWarning(TEXT("Invalid monster arrival tolerance. Config=%s"), *Source.GetPathName());
+		return nullptr;
+	}
+	if (!FMath::IsFinite(RelocationDistance) || RelocationDistance < 0.0f)
+	{
+		KzLog::LogWarning(TEXT("Invalid monster relocation distance. Config=%s"), *Source.GetPathName());
 		return nullptr;
 	}
 
@@ -170,8 +180,8 @@ UMassEntityConfigAsset* UBBMassMonsterTrait::CreateRuntimeConfig(UObject& Owner,
 	// 직접 좌표의 데이터 전용 소환은 시뮬레이션만 적용한다.
 	if (!HighClass) return Runtime;
 
-	auto* Visual = NewObject<UMassMovableVisualizationTrait>(Runtime);
-	Visual->LODParams = VisualizationLOD;
+	// 표현 방식과 거리 계산을 분리해 등급별 액터 및 메시 설정은 두 모드가 공유한다.
+	auto* Visual = UBBMassPlanarVisualizationTrait::Create(*Runtime, VisualizationLOD, bIgnoreHeightForVisualLOD);
 	Visual->HighResTemplateActor = HighClass;
 	Visual->Params.bKeepLowResActors = false;
 	Visual->Params.LODRepresentation[EMassLOD::High] = EMassRepresentationType::HighResSpawnedActor;

@@ -14,6 +14,8 @@
 
 class UMassEntityConfigAsset;
 class UMassSpawnerSubsystem;
+struct FBBMassMonsterMoveFragment;
+struct FCollisionQueryParams;
 struct FMassEntityManager;
 struct FMassEntityTemplate;
 
@@ -68,6 +70,7 @@ public:
 
 private:
 	friend class UBBMassMonsterDestroyObserver;
+	friend class UBBMassMonsterRelocationProcessor;
 
 	// Proto에서 복사한 초기 상태만 저장해 스탯 행의 수명과 분리한다.
 	struct FBBMassCachedMonster
@@ -110,6 +113,9 @@ private:
 
 	// 요청자의 영역과 몬스터 캡슐을 사용해 플레이어 주변의 소환 위치를 찾는다.
 	void FindSpawnTransforms(const FBBMassMonsterSpawnArea& Area, const FBBMassCachedMonsterDefinition& Definition, FBBMassMonsterSpawnRequest& Request) const;
+
+	// 원래 소환자의 반경과 지면 검사 설정을 사용해 플레이어 전방에서 이동할 위치를 찾는다.
+	bool TryFindRelocationTransform(const FBBMassMonsterMoveFragment& Move, const FBBMassMonsterCollisionFragment& Collision, const FVector& Scale, const FVector& Center, const FVector& Forward, const FCollisionQueryParams& Query, FTransform& OutTransform) const;
 
 	// 생성 옵저버가 처리된 이후에도 활성 상태인 엔티티만 통지한다.
 	void SpawnBatch(FBBMassMonsterSpawnRequest& Request);

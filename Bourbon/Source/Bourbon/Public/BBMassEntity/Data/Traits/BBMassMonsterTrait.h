@@ -30,6 +30,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Monster|Movement", meta = (ClampMin = "0.0", Units = "cm"))
 	float ArrivalTolerance = 10.0f;
 
+	// 단순 추적 중 플레이어와의 수평 거리가 이 값 이상이면 전방에 재배치한다. 0이면 비활성화한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", Units = "cm"))
+	float RelocationDistance = 3000.0f;
+
 	// 기존 레벨은 이 항목이 비어 있으면 매니저의 Body Class를 사용한다.
 	UPROPERTY(EditAnywhere, Category = "Monster|Representation", meta = (MetaClass = "/Script/Bourbon.BBMassMonsterBody"))
 	TSoftClassPtr<AActor> HighResTemplateActor;
@@ -47,6 +51,10 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Monster|LOD")
 	FMassVisualizationLODParameters VisualizationLOD;
+
+	// 시각 등급에만 카메라와의 수평 거리를 사용한다. 시야 판정과 시뮬레이션은 3D로 유지한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|LOD", meta = (DisplayName = "Ignore Height for Visual LOD"))
+	bool bIgnoreHeightForVisualLOD = false;
 
 	UPROPERTY(EditAnywhere, Category = "Monster|LOD")
 	FMassSimulationLODParameters SimulationLOD;

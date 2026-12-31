@@ -2,10 +2,12 @@
 
 #include "BBMassEntity/Data/Fragments/BBMassMonsterFragment.h"
 #include "BBMassEntity/Data/Fragments/BBMassMonsterMoveFragment.h"
+#include "BBMassEntity/Data/Tags/BBMassMonsterStateTags.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Mass/EntityFragments.h"
+#include "MassCommandBuffer.h"
 #include "MassCommonTypes.h"
 #include "MassExecutionContext.h"
 #include "MassLODFragments.h"
@@ -15,11 +17,21 @@
 
 namespace
 {
-	// 액션이 바뀔 때만 내장 조향의 정지 기준점과 회피 상태를 초기화한다.
-	void SetMovementAction(FMassMoveTargetFragment& Target, EMassMovementAction Action, const UWorld& World)
+	// 추적과 정지 사이에서만 행동 태그를 교체하고 재배치 잠금은 그대로 유지한다.
+	void SetMovementAction(FMassExecutionContext& Chunk, FMassEntityHandle Entity, FMassMoveTargetFragment& Target, EMassMovementAction Action, const UWorld& World)
 	{
-		if (Target.GetCurrentAction() != Action || Target.GetCurrentActionID() == 0)
-			Target.CreateNewAction(Action, World);
+		// 같은 액션을 유지할 때는 정지 기준점을 보존하고 태그 확인도 생략한다.
+		if (Target.GetCurrentAction() == Action && Target.GetCurrentActionID() != 0)
+			return;
+
+		// 청크 순회가 끝난 뒤 아키타입을 바꾸도록 명령 버퍼에 예약한다.
+		const bool bChasing = Chunk.DoesArchetypeHaveTag<FBBMassMonsterChaseTag>();
+		if (bChasing && Action != EMassMovementAction::Move)
+			Chunk.Defer().SwapTags<FBBMassMonsterChaseTag, FBBMassMonsterStandTag>(Entity);
+		else if (!bChasing && Action == EMassMovementAction::Move)
+			Chunk.Defer().SwapTags<FBBMassMonsterStandTag, FBBMassMonsterChaseTag>(Entity);
+
+		Target.CreateNewAction(Action, World);
 	}
 }
 
@@ -37,6 +49,11 @@ UBBMassMonsterMovementProcessor::UBBMassMonsterMovementProcessor() : EntityQuery
 // 몬스터의 상태와 내장 이동 목표를 요청한다.
 void UBBMassMonsterMovementProcessor::ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager)
 {
+	// 잠금 중에도 추적과 정지는 갱신하되 자리 배치와 공격의 이동 목표는 건드리지 않는다.
+	EntityQuery.AddTagRequirement<FBBMassMonsterChaseTag>(EMassFragmentPresence::Any);
+	EntityQuery.AddTagRequirement<FBBMassMonsterStandTag>(EMassFragmentPresence::Any);
+	EntityQuery.AddTagRequirement<FBBMassMonsterPlacementTag>(EMassFragmentPresence::None);
+	EntityQuery.AddTagRequirement<FBBMassMonsterAttackTag>(EMassFragmentPresence::None);
 	EntityQuery.AddRequirement<FBBMassMonsterFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FBBMassMonsterMoveFragment>(EMassFragmentAccess::ReadOnly);
 	EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
@@ -86,7 +103,7 @@ void UBBMassMonsterMovementProcessor::Execute(FMassEntityManager& EntityManager,
 			// 추적할 수 없을 때는 정지 회피로도 움직이지 않도록 이전 목표와 관성을 지운다.
 			if (!bHasPlayer || Monster.bPendingDespawn || Monster.CurrentHealth <= 0.0f || Speed <= 0.0f)
 			{
-				SetMovementAction(Target, EMassMovementAction::Animate, *World);
+				SetMovementAction(Chunk, Chunk.GetEntity(It), Target, EMassMovementAction::Animate, *World);
 				Target.Center = Location;
 				Target.DistanceToGoal = 0.0f;
 				Target.DesiredSpeed.Set(0.0f);
@@ -114,12 +131,12 @@ void UBBMassMonsterMovementProcessor::Execute(FMassEntityManager& EntityManager,
 					Target.Center = Location;
 					DesiredVelocity = FVector::ZeroVector;
 				}
-				SetMovementAction(Target, EMassMovementAction::Stand, *World);
+				SetMovementAction(Chunk, Chunk.GetEntity(It), Target, EMassMovementAction::Stand, *World);
 				Target.DistanceToGoal = 0.0f;
 				continue;
 			}
 
-			SetMovementAction(Target, EMassMovementAction::Move, *World);
+			SetMovementAction(Chunk, Chunk.GetEntity(It), Target, EMassMovementAction::Move, *World);
 			Target.DistanceToGoal = static_cast<float>(Remaining);
 			double TargetDistance = Remaining;
 			if (bOffLOD)

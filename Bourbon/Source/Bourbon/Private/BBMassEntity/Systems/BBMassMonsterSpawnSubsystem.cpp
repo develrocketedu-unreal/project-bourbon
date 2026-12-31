@@ -1,6 +1,7 @@
 #include "BBMassEntity/Systems/BBMassMonsterSpawnSubsystem.h"
 
 #include "BBMassEntity/Data/Fragments/BBMassMonsterMoveFragment.h"
+#include "BBMassEntity/Data/Tags/BBMassMonsterStateTags.h"
 #include "BBMassEntity/Data/Traits/BBMassMonsterTrait.h"
 #include "BBMassEntity/Representation/BBMassMonsterBody.h"
 #include "BBProtoSubsystem.h"
@@ -92,6 +93,31 @@ namespace
 	// 한 요청 안에서는 반경 계산과 충돌 검사 조건을 모든 후보가 공유한다.
 	struct FBBMassMonsterSpawnQuery
 	{
+		// 최초 소환과 재배치에서 같은 충돌 응답과 지면 탐색 횟수를 사용한다.
+		FBBMassMonsterSpawnQuery(const FBBMassMonsterSpawnArea& Area, const FBBMassMonsterCollisionFragment& Collision, float Radius, float HalfHeight)
+			: MinRadiusSquared(FMath::Square(double(Area.MinSpawnRadius)))
+			, MaxRadiusSquared(FMath::Square(double(Area.MaxSpawnRadius)))
+			, VerticalOffset(FVector::UpVector * Area.GroundSearchHeight)
+			, Clearance(Area.SpawnClearance)
+			, Shape(FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, HalfHeight)))
+			, Channel(Collision.Channel)
+			, Responses(Collision.Responses)
+			, MaxAttempts(FMath::Clamp(Area.MaxSpawnAttempts, 1, 64))
+		{
+		}
+
+		// 각 몬스터에 허용된 횟수만큼만 바닥과 장애물을 검사한다.
+		bool TryFindSpawnTransform(const UWorld& World, const FVector& Center, const FCollisionQueryParams& Query, FTransform& OutTransform, const FVector& Forward = FVector::ZeroVector) const
+		{
+			int32 AttemptsLeft = MaxAttempts;
+			while (!TryCandidate(World, Center, Query, Forward, OutTransform))
+			{
+				if (--AttemptsLeft == 0) return false;
+			}
+			return true;
+		}
+
+	private:
 		double MinRadiusSquared;
 		double MaxRadiusSquared;
 		FVector VerticalOffset;
@@ -99,13 +125,17 @@ namespace
 		FCollisionShape Shape;
 		ECollisionChannel Channel;
 		FCollisionResponseParams Responses;
+		int32 MaxAttempts;
 
 		// 플레이어 주변 고리 안의 후보 하나를 추첨해 바닥과 장애물을 검사한다.
-		bool TryFindSpawnTransform(const UWorld& World, const FVector& Center, const FCollisionQueryParams& Query, FTransform& OutTransform) const
+		bool TryCandidate(const UWorld& World, const FVector& Center, const FCollisionQueryParams& Query, const FVector& Forward, FTransform& OutTransform) const
 		{
 			// 반경의 제곱을 균등 추첨하면 고리 안쪽과 바깥쪽의 단위 면적당 밀도가 같다.
 			const double Angle = FMath::FRandRange(0.0, UE_DOUBLE_TWO_PI);
-			const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
+			FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
+			// 재배치할 때만 후방 후보를 반대편으로 옮겨 진행 방향의 반원에 분산한다.
+			if (FVector::DotProduct(Direction, Forward) < 0.0)
+				Direction = -Direction;
 			const double Radius = FMath::Sqrt(FMath::FRandRange(MinRadiusSquared, MaxRadiusSquared));
 			const FVector Candidate = Center + Direction * Radius;
 
@@ -243,7 +273,7 @@ int32 UBBMassMonsterSpawnSubsystem::FindOrCacheDefinition(const FBBMassMonsterDe
 	const FMassEntityTemplate& EntityTemplate = Cached.EntityConfig->GetOrCreateEntityTemplate(*GetWorld());
 	const FMassEntityTemplateData& Data = EntityTemplate.GetTemplateData();
 	const bool bNeedsRepresentation = HighClass && !GetWorld()->IsNetMode(NM_DedicatedServer);
-	const bool bHasGameplay = Data.HasFragment<FTransformFragment>() && Data.HasFragment<FBBMassMonsterFragment>() && Data.HasFragment<FBBMassMonsterMoveFragment>() && Data.HasFragment<FBBMassMonsterCollisionFragment>();
+	const bool bHasGameplay = Data.HasTag<FBBMassMonsterChaseTag>() && Data.HasFragment<FTransformFragment>() && Data.HasFragment<FBBMassMonsterFragment>() && Data.HasFragment<FBBMassMonsterMoveFragment>() && Data.HasFragment<FBBMassMonsterCollisionFragment>();
 	const bool bHasLOD = Data.HasFragment<FMassViewerInfoFragment>() && Data.HasFragment<FMassSimulationLODFragment>() && Data.HasFragment<FMassSimulationVariableTickFragment>();
 	const bool bHasRepresentation = Data.HasFragment<FMassActorFragment>() && Data.HasFragment<FMassRepresentationFragment>() && Data.HasFragment<FMassRepresentationLODFragment>();
 	if (!EntityTemplate.IsValid() || !bHasGameplay || !bHasLOD || (bNeedsRepresentation && !bHasRepresentation))
@@ -398,34 +428,45 @@ void UBBMassMonsterSpawnSubsystem::FindSpawnTransforms(const FBBMassMonsterSpawn
 	}
 
 	// 종류별 캡슐과 요청자의 반경을 배치당 한 번만 조합한다.
-	const FBBMassMonsterSpawnQuery Search{
-		FMath::Square(double(Area.MinSpawnRadius)),
-		FMath::Square(double(Area.MaxSpawnRadius)),
-		FVector::UpVector * Area.GroundSearchHeight,
-		Area.SpawnClearance,
-		FCollisionShape::MakeCapsule(Definition.Collision.Radius, Definition.Collision.HalfHeight),
-		Definition.Collision.Channel,
-		FCollisionResponseParams(Definition.Collision.Responses)
-	};
-	const int32 Attempts = FMath::Clamp(Area.MaxSpawnAttempts, 1, 64);
+	const FBBMassMonsterSpawnQuery Search(Area, Definition.Collision, Definition.Collision.Radius, Definition.Collision.HalfHeight);
 	const FVector Center = PlayerPawn->GetActorLocation();
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(MassMonsterSpawnGround), false, PlayerPawn);
 	Request.Transforms.Reserve(Request.SpawnCount);
 	for (int32 Index = 0; Index < Request.SpawnCount; ++Index)
 	{
-		// 한 마리의 시도 횟수가 소진되어도 다른 몬스터의 위치는 계속 찾는다.
-		for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
-		{
-			FTransform SpawnTransform;
-			if (!Search.TryFindSpawnTransform(World, Center, Query, SpawnTransform))
-				continue;
+		FTransform SpawnTransform;
+		if (Search.TryFindSpawnTransform(World, Center, Query, SpawnTransform))
 			Request.Transforms.Add(SpawnTransform);
-			break;
-		}
 	}
 
 	if (Request.Transforms.Num() < Request.SpawnCount)
 		KzLog::LogWarning(TEXT("Mass monster spawn positions unavailable. RequestId=%lld, StatsId=%d, Found=%d, Requested=%d"), Request.RequestId, Request.StatsId, Request.Transforms.Num(), Request.SpawnCount);
+}
+
+// 원래 소환자의 반경과 지면 검사 설정을 사용해 플레이어 전방에서 이동할 위치를 찾는다.
+bool UBBMassMonsterSpawnSubsystem::TryFindRelocationTransform(const FBBMassMonsterMoveFragment& Move, const FBBMassMonsterCollisionFragment& Collision, const FVector& Scale, const FVector& Center, const FVector& Forward, const FCollisionQueryParams& Query, FTransform& OutTransform) const
+{
+	const FBBMassSpawner* Spawner = Spawners.Find(Move.Spawner);
+	if (!Spawner || !Spawner->Area.IsValid()) return false;
+	FBBMassMonsterSpawnArea Area = Spawner->Area;
+
+	// 지정 좌표로 소환한 몬스터도 피격 판정과 같은 크기의 캡슐로 지면을 검사한다.
+	const FVector AbsScale = Scale.GetAbs();
+	const float Radius = Collision.Radius * FMath::Min(AbsScale.X, AbsScale.Y);
+	const float HalfHeight = Collision.HalfHeight * AbsScale.Z;
+	if (!FMath::IsFinite(Radius) || !FMath::IsFinite(HalfHeight) || Radius <= 0.0f || HalfHeight <= 0.0f)
+		return false;
+
+	// 도착 즉시 멈추거나 잠금 해제 직후 다시 재배치되는 지점은 후보에서 제외한다.
+	Area.MinSpawnRadius = FMath::Max(Area.MinSpawnRadius, Move.StopDistance + Move.ArrivalTolerance + Radius);
+	Area.MaxSpawnRadius = FMath::Min(Area.MaxSpawnRadius, Move.RelocationDistance - Radius);
+	if (Area.MaxSpawnRadius < Area.MinSpawnRadius) return false;
+
+	const FBBMassMonsterSpawnQuery Search(Area, Collision, Radius, HalfHeight);
+	if (!Search.TryFindSpawnTransform(GetWorldRef(), Center, Query, OutTransform, Forward))
+		return false;
+	OutTransform.SetScale3D(Scale);
+	return true;
 }
 
 // 표시 액터가 없는 등급도 동일한 몬스터이므로 엔티티 생성 결과만 통지한다.
@@ -458,6 +499,7 @@ void UBBMassMonsterSpawnSubsystem::SpawnBatch(FBBMassMonsterSpawnRequest& Reques
 			FBBMassMonsterMoveFragment& Move = EntityManager->GetFragmentDataChecked<FBBMassMonsterMoveFragment>(Handle);
 			Move.MoveSpeed = Cached.MoveSpeed;
 			Move.StopDistance = Cached.StopDistance;
+			Move.Spawner = Request.Requester;
 			// 멀리 있는 몬스터도 표현 액터가 있는 경우와 같은 크기로 판정한다.
 			EntityManager->GetFragmentDataChecked<FBBMassMonsterCollisionFragment>(Handle) = Definition.Collision;
 			// 직접 좌표로 소환한 경우에도 피격 판정과 같은 수평 배율을 회피 반경에 적용한다.

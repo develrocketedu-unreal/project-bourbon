@@ -16,10 +16,10 @@ ABBMassMonsterSpawnManager::ABBMassMonsterSpawnManager()
 	PrimaryActorTick.bCanEverTick = false;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("SpawnRoot")));
 
-	// 기존 근접형 설정을 기본으로 제공하고 매니저마다 Details에서 교체할 수 있게 한다.
+	// 일반 근접형 몬스터의 기본 설정과 표현 클래스는 Soldier11을 사용한다.
 	FBBMassMonsterDefinition& Melee = MonsterDefinitions.Add(EBBMonsterType::Melee);
-	Melee.EntityConfig = TSoftObjectPtr<UMassEntityConfigAsset>(FSoftObjectPath(TEXT("/Game/Blueprints/Character/Monster/Mass/DA_MassMeleeMonster.DA_MassMeleeMonster")));
-	Melee.BodyClass = TSoftClassPtr<AActor>(FSoftObjectPath(TEXT("/Game/Blueprints/Character/Monster/Mass/BP_MassMeleeBody.BP_MassMeleeBody_C")));
+	Melee.EntityConfig = TSoftObjectPtr<UMassEntityConfigAsset>(FSoftObjectPath(TEXT("/Game/Blueprints/Character/Monster/Mass/Soldier11/DA_MassSoldier11.DA_MassSoldier11")));
+	Melee.BodyClass = TSoftClassPtr<AActor>(FSoftObjectPath(TEXT("/Game/Blueprints/Character/Monster/Mass/Soldier11/BP_MassSoldier11.BP_MassSoldier11_C")));
 }
 
 // 블루프린트의 첫 요청 전에 레벨 설정을 등록하고 초기 소환을 준비한다.
